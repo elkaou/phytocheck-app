@@ -9,6 +9,7 @@ import {
   getClassificationColor,
   getCommercialNameType,
   extractActiveSubstanceNames,
+  normalizeActiveSubstanceName,
   searchBySubstance,
   searchByExactSubstances,
   sortProductsWithStockFirst,
@@ -76,6 +77,53 @@ describe("product-service", () => {
     });
   });
 
+  describe("variantes de matières actives", () => {
+    it("réunit Chlortoluron et chlorotoluron sous la même clé", () => {
+      expect(normalizeActiveSubstanceName("Chlortoluron")).toBe(
+        "chlorotoluron",
+      );
+      expect(normalizeActiveSubstanceName("chlorotoluron")).toBe(
+        "chlorotoluron",
+      );
+    });
+
+    it("retourne le même produit quelle que soit la variante saisie", () => {
+      const makeProduct = (amm: string, nom: string, substance: string) => ({
+        amm,
+        nom,
+        nomsSecondaires: "",
+        titulaire: "Titulaire de test",
+        gammeUsage: "Professionnel",
+        substancesActives: substance,
+        fonctions: "Herbicide",
+        formulation: "Suspension concentrée",
+        etat: "AUTORISE",
+        dateRetrait: "",
+        dateAutorisation: "01/01/2020",
+      });
+      const products = [
+        makeProduct(
+          "test-chlortoluron",
+          "FORME PRINCIPALE",
+          "Chlortoluron (Chlorotoluron) 500.0 g/L",
+        ),
+        makeProduct(
+          "test-chlorotoluron",
+          "FORME VARIANTE",
+          "chlorotoluron (Chlorotoluron) 500.0 g/L",
+        ),
+      ];
+
+      const byFrenchName = searchBySubstance("Chlortoluron", 100, products, {});
+      const byVariant = searchBySubstance("chlorotoluron", 100, products, {});
+
+      expect(byFrenchName.map((product) => product.amm)).toEqual(
+        byVariant.map((product) => product.amm),
+      );
+      expect(byFrenchName).toHaveLength(2);
+    });
+  });
+
   describe("searchByExactSubstances", () => {
     const makeProduct = (
       amm: string,
@@ -111,12 +159,12 @@ describe("product-service", () => {
       const results = searchBySubstance("glyphosate", 100, products, {});
 
       expect(results).toHaveLength(3);
-      expect(results.map((result) => result.matchedName || result.nom)).toEqual([
-        "AUTRE NOM",
-        "NOM SECONDAIRE",
-        "PRODUIT PRINCIPAL",
-      ]);
-      expect(results.filter((result) => result.amm === "test-amm")).toHaveLength(3);
+      expect(results.map((result) => result.matchedName || result.nom)).toEqual(
+        ["AUTRE NOM", "NOM SECONDAIRE", "PRODUIT PRINCIPAL"],
+      );
+      expect(
+        results.filter((result) => result.amm === "test-amm"),
+      ).toHaveLength(3);
       expect(results.find((result) => !result.matchedName)?.nom).toBe(
         "PRODUIT PRINCIPAL",
       );

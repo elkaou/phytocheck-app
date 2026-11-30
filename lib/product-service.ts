@@ -149,7 +149,7 @@ const riskPhrases: Record<string, RiskPhrase[]> = riskPhrasesData as Record<
 
 // Total count
 export const TOTAL_PRODUCTS = products.length;
-export const DB_UPDATE_DATE = "26/11/2026";
+export const DB_UPDATE_DATE = "08/04/2026";
 
 // Détermine si un produit est retiré, en se basant sur le champ etat
 // OU sur la dateRetrait si etat est vide (cas du CSV E-Phy où la colonne peut être absente)
@@ -213,19 +213,17 @@ export function searchBySubstance(
   const dataProducts = dynamicProducts ?? products;
   const dataRiskPhrases = dynamicRiskPhrases ?? riskPhrases;
 
-  const normalizedQuery = query
-    .trim()
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
+  const normalizedQuery = normalizeActiveSubstanceName(query);
+  if (!normalizedQuery) return [];
 
   const results: ClassifiedProduct[] = [];
   for (const product of dataProducts) {
-    const normalizedSubstances = product.substancesActives
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "");
-    if (!normalizedSubstances.includes(normalizedQuery)) continue;
+    const hasMatchingSubstance = extractActiveSubstanceNames(
+      product.substancesActives,
+    ).some((substance) =>
+      normalizeActiveSubstanceName(substance).includes(normalizedQuery),
+    );
+    if (!hasMatchingSubstance) continue;
 
     const classified = classifyProductWithData(product, dataRiskPhrases);
 
@@ -288,9 +286,20 @@ function extractActiveSubstanceName(segment: string): string {
     .trim();
 }
 
-/** Normalise un nom de matière active pour comparer des ensembles sans tenir compte des accents. */
+/**
+ * Variantes rencontrées dans les exports E-Phy.
+ * E-Phy présente « Chlortoluron » comme nom principal et « chlorotoluron »
+ * comme variante de la même substance (CAS 15545-48-9). Les deux libellés
+ * doivent donc partager la même clé de recherche, sans fusionner les AMM.
+ */
+const ACTIVE_SUBSTANCE_ALIASES: Record<string, string> = {
+  chlortoluron: "chlorotoluron",
+  chlorotoluron: "chlorotoluron",
+};
+
+/** Normalise un nom de matière active pour comparer des ensembles sans tenir compte des accents ni des variantes réglementaires. */
 export function normalizeActiveSubstanceName(value: string): string {
-  return value
+  const normalized = value
     .trim()
     .toLowerCase()
     .normalize("NFD")
@@ -298,6 +307,7 @@ export function normalizeActiveSubstanceName(value: string): string {
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim()
     .replace(/\s+/g, " ");
+  return ACTIVE_SUBSTANCE_ALIASES[normalized] ?? normalized;
 }
 
 /**
@@ -518,12 +528,11 @@ export function classifyProductWithData(
   return { ...product, classification, riskPhrases: phrases, isCMR, isToxique };
 }
 
-const productIndexCache = new WeakMap<
-  Product[],
-  Map<string, Product[]>
->();
+const productIndexCache = new WeakMap<Product[], Map<string, Product[]>>();
 
-function getProductsByAmmIndex(dataProducts: Product[]): Map<string, Product[]> {
+function getProductsByAmmIndex(
+  dataProducts: Product[],
+): Map<string, Product[]> {
   const cached = productIndexCache.get(dataProducts);
   if (cached) return cached;
 

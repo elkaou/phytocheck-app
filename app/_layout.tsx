@@ -24,6 +24,7 @@ import {
 import { AppProvider, useApp } from "@/lib/app-context";
 import { IAPProvider } from "@/lib/iap-context";
 import { DataProvider } from "@/lib/data-context";
+import { AppUpdateChecker } from "@/components/app-update-checker";
 
 const DEFAULT_WEB_INSETS: EdgeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 const DEFAULT_WEB_FRAME: Rect = { x: 0, y: 0, width: 0, height: 0 };
@@ -100,44 +101,46 @@ export default function RootLayout() {
 
   const content = (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <trpc.Provider client={trpcClient} queryClient={queryClient}>
-        <QueryClientProvider client={queryClient}>
-          <AppProvider>
-            <DataProvider>
-              <IAPBridge>
-                <Stack screenOptions={{ headerShown: false }}>
-                  <Stack.Screen
-                    name="(tabs)"
-                    // Lorsqu’une fiche est poussée au-dessus des onglets, le
-                    // Stock doit aussi être gelé au niveau de cette pile.
-                    // Cela évite qu’Android recalcule ses cartes pendant
-                    // l’animation Stock → fiche produit.
-                    options={{ freezeOnBlur: true }}
-                  />
-                  <Stack.Screen
-                    name="product/[amm]"
-                    options={{ presentation: "card" }}
-                  />
-                  <Stack.Screen
-                    name="active-substances"
-                    options={{ presentation: "card" }}
-                  />
-                  <Stack.Screen
-                    name="farm-cultures"
-                    options={{ presentation: "card" }}
-                  />
-                  <Stack.Screen
-                    name="scan"
-                    options={{ presentation: "modal" }}
-                  />
-                  <Stack.Screen name="oauth/callback" />
-                </Stack>
-                <StatusBar style="auto" />
-              </IAPBridge>
-            </DataProvider>
-          </AppProvider>
-        </QueryClientProvider>
-      </trpc.Provider>
+      <AppUpdateChecker>
+        <trpc.Provider client={trpcClient} queryClient={queryClient}>
+          <QueryClientProvider client={queryClient}>
+            <AppProvider>
+              <DataProvider>
+                <IAPBridge>
+                  <Stack screenOptions={{ headerShown: false }}>
+                    <Stack.Screen
+                      name="(tabs)"
+                      // Lorsqu’une fiche est poussée au-dessus des onglets, le
+                      // Stock doit aussi être gelé au niveau de cette pile.
+                      // Cela évite qu’Android recalcule ses cartes pendant
+                      // l’animation Stock → fiche produit.
+                      options={{ freezeOnBlur: true }}
+                    />
+                    <Stack.Screen
+                      name="product/[amm]"
+                      options={{ presentation: "card" }}
+                    />
+                    <Stack.Screen
+                      name="active-substances"
+                      options={{ presentation: "card" }}
+                    />
+                    <Stack.Screen
+                      name="farm-cultures"
+                      options={{ presentation: "card" }}
+                    />
+                    <Stack.Screen
+                      name="scan"
+                      options={{ presentation: "modal" }}
+                    />
+                    <Stack.Screen name="oauth/callback" />
+                  </Stack>
+                  <StatusBar style="auto" />
+                </IAPBridge>
+              </DataProvider>
+            </AppProvider>
+          </QueryClientProvider>
+        </trpc.Provider>
+      </AppUpdateChecker>
     </GestureHandlerRootView>
   );
 
