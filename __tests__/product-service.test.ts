@@ -122,6 +122,24 @@ describe("product-service", () => {
       );
       expect(byFrenchName).toHaveLength(2);
     });
+
+    it("accepte un préfixe présent dans le nom français avant les parenthèses E-Phy", () => {
+      const product = {
+        amm: "test-prefix",
+        nom: "PRODUIT CHLORTOLURON",
+        nomsSecondaires: "",
+        titulaire: "Titulaire de test",
+        gammeUsage: "Professionnel",
+        substancesActives: "Chlortoluron (Chlorotoluron) 500.0 g/L",
+        fonctions: "Herbicide",
+        formulation: "Suspension concentrée",
+        etat: "AUTORISE",
+        dateRetrait: "",
+        dateAutorisation: "01/01/2020",
+      };
+
+      expect(searchBySubstance("chlorto", 100, [product], {})).toHaveLength(1);
+    });
   });
 
   describe("searchByExactSubstances", () => {

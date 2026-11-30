@@ -218,11 +218,15 @@ export function searchBySubstance(
 
   const results: ClassifiedProduct[] = [];
   for (const product of dataProducts) {
-    const hasMatchingSubstance = extractActiveSubstanceNames(
-      product.substancesActives,
-    ).some((substance) =>
-      normalizeActiveSubstanceName(substance).includes(normalizedQuery),
-    );
+    // Certains exports E-Phy contiennent deux dénominations dans le même
+    // segment, par exemple « Chlortoluron (Chlorotoluron) ». La recherche
+    // doit examiner le segment brut afin qu’un préfixe comme « chlorto »
+    // trouve aussi la forme française avant les parenthèses.
+    const hasMatchingSubstance = product.substancesActives
+      .split(" | ")
+      .some((segment) =>
+        normalizeActiveSubstanceName(segment).includes(normalizedQuery),
+      );
     if (!hasMatchingSubstance) continue;
 
     const classified = classifyProductWithData(product, dataRiskPhrases);
