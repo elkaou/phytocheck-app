@@ -538,8 +538,13 @@ export default function SearchScreen() {
 
   const handleSearch = useCallback(async () => {
     if (!query.trim()) return;
+    // Afficher immédiatement un retour visuel, y compris pendant la vérification
+    // asynchrone du quota, avant le calcul du catalogue local.
+    setSearchType("name");
+    setIsSearching(true);
     const canDo = await performSearch();
     if (!canDo) {
+      setIsSearching(false);
       Alert.alert(
         "Limite atteinte",
         "Vous avez atteint la limite de 20 recherches gratuites. Passez à Premium pour des recherches illimitées.",
@@ -555,8 +560,13 @@ export default function SearchScreen() {
 
   const handleSubstanceSearch = useCallback(async () => {
     if (!substanceQuery.trim()) return;
+    // Ne pas laisser la vérification du quota donner l’impression que le bouton
+    // n’a pas fonctionné lorsque le catalogue contient beaucoup de produits.
+    setSearchType("substance");
+    setIsSearching(true);
     const canDo = await performSearch();
     if (!canDo) {
+      setIsSearching(false);
       Alert.alert(
         "Limite atteinte",
         "Vous avez atteint la limite de 20 recherches gratuites. Passez à Premium pour des recherches illimitées.",
@@ -744,6 +754,10 @@ export default function SearchScreen() {
   ]);
 
   const isCultureSearchLoading = isSearching && searchType === "culture";
+  const searchLoadingDescription =
+    searchType === "substance"
+      ? `Recherche des produits contenant « ${substanceQuery.trim()} »`
+      : `Recherche des produits correspondant à « ${query.trim()} »`;
   const cultureSearchLoadingDescription = getCultureSearchLoadingDescription(
     cultureQuery,
     selectedTypeFilter,
@@ -1244,9 +1258,23 @@ export default function SearchScreen() {
 
               {/* Chargement */}
               {isSearching && (
-                <View style={styles.loadingContainer}>
+                <View
+                  style={styles.loadingContainer}
+                  accessibilityRole="progressbar"
+                  accessibilityLabel="Recherche en cours"
+                  accessibilityState={{ busy: true }}
+                >
+                  <View style={styles.manualLoadingIcon}>
+                    <IconSymbol name="magnifyingglass" size={25} color="#0a7ea5" />
+                  </View>
                   <ActivityIndicator size="large" color="#0a7ea5" />
-                  <Text style={styles.loadingText}>Recherche en cours...</Text>
+                  <Text style={styles.loadingText}>Recherche en cours…</Text>
+                  <Text style={styles.loadingDescription}>
+                    {searchLoadingDescription}
+                  </Text>
+                  <Text style={styles.loadingHint}>
+                    L’application vérifie les produits et leurs informations E‑Phy.
+                  </Text>
                 </View>
               )}
 
@@ -1733,12 +1761,38 @@ const styles = StyleSheet.create({
   // Résultats communs
   loadingContainer: {
     marginTop: 40,
+    marginHorizontal: 8,
+    paddingHorizontal: 20,
+    paddingVertical: 24,
+    borderRadius: 16,
+    backgroundColor: "#F0F9FC",
+    borderWidth: 1,
+    borderColor: "#B9E3EF",
     alignItems: "center",
     gap: 12,
   },
+  manualLoadingIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: "#DDF3F8",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   loadingText: {
     fontSize: 16,
+    fontWeight: "700",
+    color: "#0A5F78",
+  },
+  loadingDescription: {
+    fontSize: 14,
+    color: "#164E63",
+    textAlign: "center",
+  },
+  loadingHint: {
+    fontSize: 12,
     color: "#687076",
+    textAlign: "center",
   },
   cultureLoadingScreen: {
     flex: 1,
