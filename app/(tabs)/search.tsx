@@ -464,8 +464,8 @@ export default function SearchScreen() {
       setIsSearching(true);
       setSearchType(type);
       setRetiredFallbackActive(false);
-      setTimeout(() => {
-        const found =
+        setTimeout(() => {
+          const found =
           type === "substance"
             ? searchBySubstance(
                 searchQuery,
@@ -497,7 +497,7 @@ export default function SearchScreen() {
             () => {},
           );
         }, 200);
-      }, 100);
+      }, 250);
     },
     [dynamicProducts, dynamicRiskPhrases],
   );
@@ -826,6 +826,27 @@ export default function SearchScreen() {
           </View>
         ) : (
           <>
+            {isSearching && searchType !== "culture" && (
+              <View
+                style={styles.manualLoadingBanner}
+                accessibilityRole="progressbar"
+                accessibilityLabel="Recherche manuelle en cours"
+                accessibilityState={{ busy: true }}
+              >
+                <View style={styles.manualLoadingIcon}>
+                  <IconSymbol name="magnifyingglass" size={25} color="#0a7ea5" />
+                </View>
+                <View style={styles.manualLoadingTextBlock}>
+                  <View style={styles.loadingTitleRow}>
+                    <Text style={styles.loadingText}>Recherche en cours…</Text>
+                    <ActivityIndicator size="small" color="#0a7ea5" />
+                  </View>
+                  <Text style={styles.loadingDescription} numberOfLines={2}>
+                    {searchLoadingDescription}
+                  </Text>
+                </View>
+              </View>
+            )}
             {/* Bouton Nouvelle recherche */}
             {hasSearched && (
               <Pressable
@@ -1253,28 +1274,6 @@ export default function SearchScreen() {
                       ))}
                     </ScrollView>
                   )}
-                </View>
-              )}
-
-              {/* Chargement */}
-              {isSearching && (
-                <View
-                  style={styles.loadingContainer}
-                  accessibilityRole="progressbar"
-                  accessibilityLabel="Recherche en cours"
-                  accessibilityState={{ busy: true }}
-                >
-                  <View style={styles.manualLoadingIcon}>
-                    <IconSymbol name="magnifyingglass" size={25} color="#0a7ea5" />
-                  </View>
-                  <ActivityIndicator size="large" color="#0a7ea5" />
-                  <Text style={styles.loadingText}>Recherche en cours…</Text>
-                  <Text style={styles.loadingDescription}>
-                    {searchLoadingDescription}
-                  </Text>
-                  <Text style={styles.loadingHint}>
-                    L’application vérifie les produits et leurs informations E‑Phy.
-                  </Text>
                 </View>
               )}
 
@@ -1783,6 +1782,27 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "700",
     color: "#0A5F78",
+  },
+  manualLoadingBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: "#F0F9FC",
+    borderWidth: 1,
+    borderColor: "#B9E3EF",
+    gap: 12,
+  },
+  manualLoadingTextBlock: {
+    flex: 1,
+    gap: 2,
+  },
+  loadingTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
   },
   loadingDescription: {
     fontSize: 14,
