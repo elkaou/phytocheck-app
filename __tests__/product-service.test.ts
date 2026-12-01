@@ -140,6 +140,58 @@ describe("product-service", () => {
 
       expect(searchBySubstance("chlorto", 100, [product], {})).toHaveLength(1);
     });
+
+    it("étend un préfixe d’une variante à toutes les variantes synonymes", () => {
+      const products = [
+        {
+          amm: "test-prefix-fr",
+          nom: "PRODUIT CHLORTOLURON",
+          nomsSecondaires: "",
+          titulaire: "Titulaire de test",
+          gammeUsage: "Professionnel",
+          substancesActives: "Chlortoluron 500.0 g/L",
+          fonctions: "Herbicide",
+          formulation: "Suspension concentrée",
+          etat: "AUTORISE",
+          dateRetrait: "",
+          dateAutorisation: "01/01/2020",
+        },
+        {
+          amm: "test-prefix-latin",
+          nom: "PRODUIT CHLOROTOLURON",
+          nomsSecondaires: "",
+          titulaire: "Titulaire de test",
+          gammeUsage: "Professionnel",
+          substancesActives: "Chlorotoluron 500.0 g/L",
+          fonctions: "Herbicide",
+          formulation: "Suspension concentrée",
+          etat: "AUTORISE",
+          dateRetrait: "",
+          dateAutorisation: "01/01/2020",
+        },
+      ];
+
+      const byPrefix = searchBySubstance("chlorto", 100, products, {});
+      const byFrenchName = searchBySubstance(
+        "chlortoluron",
+        100,
+        products,
+        {},
+      );
+      const byVariant = searchBySubstance(
+        "chlorotoluron",
+        100,
+        products,
+        {},
+      );
+
+      expect(byPrefix.map((product) => product.amm)).toEqual(
+        byFrenchName.map((product) => product.amm),
+      );
+      expect(byPrefix.map((product) => product.amm)).toEqual(
+        byVariant.map((product) => product.amm),
+      );
+    });
   });
 
   describe("searchByExactSubstances", () => {

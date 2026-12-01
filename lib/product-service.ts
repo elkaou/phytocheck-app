@@ -215,6 +215,7 @@ export function searchBySubstance(
 
   const normalizedQuery = normalizeActiveSubstanceName(query);
   if (!normalizedQuery) return [];
+  const searchTerms = getActiveSubstanceSearchTerms(query);
 
   const results: ClassifiedProduct[] = [];
   for (const product of dataProducts) {
@@ -225,7 +226,9 @@ export function searchBySubstance(
     const hasMatchingSubstance = product.substancesActives
       .split(" | ")
       .some((segment) =>
-        normalizeActiveSubstanceName(segment).includes(normalizedQuery),
+        searchTerms.some((term) =>
+          normalizeActiveSubstanceName(segment).includes(term),
+        ),
       );
     if (!hasMatchingSubstance) continue;
 
@@ -301,6 +304,10 @@ const ACTIVE_SUBSTANCE_ALIASES: Record<string, string> = {
   chlorotoluron: "chlorotoluron",
 };
 
+const ACTIVE_SUBSTANCE_VARIANTS: Record<string, string[]> = {
+  chlorotoluron: ["chlortoluron", "chlorotoluron"],
+};
+
 /** Normalise un nom de matière active pour comparer des ensembles sans tenir compte des accents ni des variantes réglementaires. */
 export function normalizeActiveSubstanceName(value: string): string {
   const normalized = value
@@ -312,6 +319,25 @@ export function normalizeActiveSubstanceName(value: string): string {
     .trim()
     .replace(/\s+/g, " ");
   return ACTIVE_SUBSTANCE_ALIASES[normalized] ?? normalized;
+}
+
+function getActiveSubstanceSearchTerms(query: string): string[] {
+  const normalizedQuery = normalizeActiveSubstanceName(query);
+  if (!normalizedQuery) return [];
+
+  const terms = new Set<string>([normalizedQuery]);
+  for (const [canonical, variants] of Object.entries(
+    ACTIVE_SUBSTANCE_VARIANTS,
+  )) {
+    if (
+      variants.some((variant) => variant.startsWith(normalizedQuery)) ||
+      canonical.startsWith(normalizedQuery)
+    ) {
+      variants.forEach((variant) => terms.add(variant));
+      terms.add(canonical);
+    }
+  }
+  return [...terms];
 }
 
 /**
