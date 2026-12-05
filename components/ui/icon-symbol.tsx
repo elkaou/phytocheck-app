@@ -31,6 +31,7 @@ const MAPPING = {
   "exclamationmark.triangle.fill": "warning",
   "doc.text.fill": "description",
   "leaf.fill": "eco",
+  "lock.fill": "lock",
   // `hub` n’est pas rendu de façon fiable par la police Material Icons sur iOS.
   // `science` est disponible sur iOS et Android et évoque clairement une
   // matière active / une molécule.

@@ -5,6 +5,7 @@ import {
   type EphyCultureMatcher,
 } from "./culture-usage-scope";
 import { getUsagesForAmm, getUsagesForProduct } from "./product-usages";
+import { getTodayIsoDate, getUsageRegulatoryStatus, isUsageStockUsable } from "./usage-regulatory";
 
 export type StockFunctionFilter =
   | "Herbicide"
@@ -174,10 +175,12 @@ export function getStockFunctionFilter(
 
 export function getAvailableStockCultures(
   usages: Record<string, ProductUsage[]>,
+  today = getTodayIsoDate(),
 ): string[] {
   const values = new Set<string>();
   Object.values(usages).forEach((productUsages) => {
     productUsages.forEach((usage) => {
+      if (!isCultureScopeUsageUsable(usage, today)) return;
       const culture = usage.culture?.trim();
       if (!culture || GENERIC_USAGE_CULTURES.has(normalize(culture))) return;
       values.add(culture);
@@ -199,6 +202,7 @@ export function isStockProductOutsideFarmCultures(
   farmCultures: string[],
   usages: Record<string, ProductUsage[]>,
   matcher?: StockCultureMatcher,
+  today = getTodayIsoDate(),
 ): boolean {
   if (farmCultures.length === 0) return false;
 
@@ -206,13 +210,27 @@ export function isStockProductOutsideFarmCultures(
     typeof productOrAmm === "string"
       ? getUsagesForAmm(productOrAmm, usages)
       : getUsagesForProduct(productOrAmm, usages)
-  ).filter((usage) => usage.culture?.trim());
+  ).filter((usage) => usage.culture?.trim() && isCultureScopeUsageUsable(
+    usage,
+    today,
+    typeof productOrAmm === "string" ? undefined : productOrAmm,
+  ));
   if (productUsages.length === 0) return false;
 
   const cultureMatcher = matcher ?? createStockCultureMatcher(farmCultures);
   return !productUsages.some((usage) =>
     usageMatchesCultureMatcher(usage, cultureMatcher),
   );
+}
+
+/** Une culture doit être portée par un usage autorisé ou un délai stock encore valide. */
+function isCultureScopeUsageUsable(
+  usage: ProductUsage,
+  today: string,
+  product?: Pick<Product, "amm" | "etat" | "dateRetrait" | "referenceAmm">,
+): boolean {
+  const status = getUsageRegulatoryStatus(usage, today, product);
+  return status === "authorized" || isUsageStockUsable(status);
 }
 
 export interface StockFilterProduct {
@@ -231,6 +249,7 @@ export function stockProductMatchesFilters(
   usages: Record<string, ProductUsage[]>,
   withdrawalAmms: ReadonlySet<string>,
   cultureMatcher?: StockCultureMatcher,
+  today = getTodayIsoDate(),
 ): boolean {
   const product = item.product ?? productsByAmm.get(item.amm);
   const isRetired = item.classification === "retire";
@@ -265,9 +284,13 @@ export function stockProductMatchesFilters(
   }
 
   if (filters.cultures.length > 0) {
-    const productUsages = product
+    const regulatoryProduct = isRetired
+      ? { ...(product ?? { amm: item.amm, dateRetrait: "" }), etat: "RETIRE" }
+      : product;
+    const productUsages = (product
       ? getUsagesForProduct(product, usages)
-      : getUsagesForAmm(item.amm, usages);
+      : getUsagesForAmm(item.amm, usages)
+    ).filter((usage) => isCultureScopeUsageUsable(usage, today, regulatoryProduct));
     const matchesCulture = cultureMatcher
       ? productUsages.some((usage) =>
           usageMatchesCultureMatcher(usage, cultureMatcher),

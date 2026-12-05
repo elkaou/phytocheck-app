@@ -308,6 +308,66 @@ describe("product-service", () => {
       expect(results.map((product) => product.nom)).toEqual(["GLYPHO-MIX"]);
     });
 
+    it("conserve le défaut historique et inclut les retraits seulement sur demande", () => {
+      const products = [
+        makeProduct("test-active", "ACTIF", "Glyphosate 360 g/L"),
+        makeProduct("test-retired", "RETIRE", "Glyphosate 360 g/L", "RETIRE"),
+      ];
+      expect(searchByExactSubstances(["Glyphosate"], 100, products, {}).map((p) => p.amm))
+        .toEqual(["test-active"]);
+      expect(searchByExactSubstances(["Glyphosate"], 100, products, {}, { includeRetired: false }))
+        .toEqual(searchByExactSubstances(["Glyphosate"], 100, products, {}));
+      const all = searchByExactSubstances(["Glyphosate"], 100, products, {}, { includeRetired: true });
+      expect(all.map((p) => p.amm)).toEqual(["test-active", "test-retired"]);
+      expect(all[1].classification).toBe("retire");
+      expect(all[1].etat).toBe("RETIRE");
+    });
+
+    it("compare les ensembles exacts sans ordre, concentration, accents ni variante réglementaire", () => {
+      const products = [
+        makeProduct("test-a", "ALPHA", "Chlortoluron 500 g/L | Diflufénican 50 g/L"),
+        makeProduct("test-b", "BETA", "diflufénican (Diflufenican) 80.0 g/L | chlorotoluron (Chlorotoluron) 450.0 g/L", "RETIRE"),
+        makeProduct("test-extra", "EXTRA", "Chlortoluron 500 g/L | Diflufénican 50 g/L | Glyphosate 50 g/L"),
+        makeProduct("test-missing", "MANQUANT", "Chlortoluron 500 g/L"),
+      ];
+      const all = searchByExactSubstances(["diflufenican", "Chlorotoluron", "Chlortoluron"],
+        100, products, {}, { includeRetired: true });
+      expect(all.map((p) => p.amm)).toEqual(["test-a", "test-b"]);
+      expect(searchByExactSubstances(["chlortoluron", "Diflufénican"],
+        100, products, {}, { includeRetired: true })).toEqual(all);
+      expect(searchByExactSubstances([], 100, products, {}, { includeRetired: true })).toEqual([]);
+    });
+
+    it("ne fusionne aucune AMM ni aucun nom commercial retiré et préserve la source", () => {
+      const products = [
+        { ...makeProduct("test-a", "PRINCIPAL", "Glyphosate 360 g/L", "RETIRE"),
+          nomsSecondaires: "SECONDAIRE | AUTRE", dateRetrait: "10/12/2025" },
+        makeProduct("test-b", "AUTRE AMM", "Glyphosate 360 g/L", "RETIRE"),
+      ];
+      const before = JSON.stringify(products);
+      const phrases = { "test-a": [{ code: "H351", libelle: "Risque de test" }] };
+      const all = searchByExactSubstances(["Glyphosate"], 100, products, phrases, { includeRetired: true });
+      expect(all).toHaveLength(4);
+      const sameAmm = all.filter((p) => p.amm === "test-a");
+      expect(sameAmm.map((p) => p.matchedName || p.nom)).toEqual(["PRINCIPAL", "SECONDAIRE", "AUTRE"]);
+      expect(sameAmm.every((p) => p.classification === "retire" && p.etat === "RETIRE" && p.isCMR)).toBe(true);
+      expect(sameAmm[0].riskPhrases).toEqual(phrases["test-a"]);
+      const stock = [{ amm: "test-a", nom: "PRINCIPAL", secondaryName: "SECONDAIRE" }];
+      expect(all.filter((p) => isProductNameInStock(p, stock)).map((p) => p.matchedName || p.nom))
+        .toEqual(["SECONDAIRE"]);
+      expect(JSON.stringify(products)).toBe(before);
+    });
+
+    it("retrouve ANKORA depuis la composition FOSBURI sans modifier leur état retiré", () => {
+      const fosburi = getProductByAMM("2080145")!;
+      const substances = extractActiveSubstanceNames(fosburi.substancesActives);
+      expect(searchByExactSubstances(substances).some((p) => p.amm === "2230520")).toBe(false);
+      const all = searchByExactSubstances(substances, 10000, undefined, undefined, { includeRetired: true });
+      const ankora = all.find((p) => p.amm === "2230520" && !p.matchedName);
+      expect(ankora).toMatchObject({ nom: "ANKORA", classification: "retire", etat: "RETIRE" });
+      expect(all.some((p) => p.amm === "2080145" && p.nom === "FOSBURI")).toBe(true);
+    });
+
     it("place le produit déjà en stock en premier", () => {
       const products = [
         makeProduct("test-a", "ALPHA", "glyphosate (Glyphosate) 250.0 g/L"),

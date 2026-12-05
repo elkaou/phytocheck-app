@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect, useCallback } from "react";
 import {
   Modal,
   View,
@@ -8,20 +8,31 @@ import {
   StyleSheet,
   TextInput,
   ScrollView,
+  Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { ProductUsage } from "@/lib/data-context";
 import { CULTURE_ALIASES, normalizeCultureName } from "@/lib/culture-aliases";
 import { createEphyCultureMatcher } from "@/lib/culture-usage-scope";
-import {
-  isActiveProductUsage,
-} from "@/lib/product-usages";
+import { isClosedShelterOnlyUsage } from "@/lib/product-usages";
+import type { Product } from "@/lib/product-service";
+import { getUsageRegulatoryStatus } from "@/lib/usage-regulatory";
+import { useRegulatoryDate } from "@/lib/use-regulatory-date";
+import { UsageRegulatoryNotice } from "@/components/usage-regulatory-notice";
+import { ClosedShelterBadge } from "@/components/closed-shelter-icon";
+import { getBeeWarningForConditions, getBeeWarningLabel } from "@/lib/bee-restrictions";
+
+type UsageListRow =
+  | { kind: "header"; key: string; title: string }
+  | { kind: "usage"; key: string; usage: ProductUsage };
 
 interface UsagesModalProps {
   visible: boolean;
   productName: string;
   usages: ProductUsage[];
+  product?: Product;
+  mode?: "authorized" | "stock";
   onClose: () => void;
   /** Culture pré-sélectionnée depuis la recherche par culture */
   initialCulture?: string;
@@ -33,18 +44,35 @@ export function UsagesModal({
   usages,
   onClose,
   initialCulture,
+  product,
+  mode = "stock",
 }: UsagesModalProps) {
   const [search, setSearch] = useState("");
   const [selectedCible, setSelectedCible] = useState<string | null>(null);
+  const today = useRegulatoryDate();
+
+  useEffect(() => {
+    if (visible) {
+      setSearch("");
+      setSelectedCible(null);
+    }
+  }, [visible, initialCulture, mode]);
+
+  const statuses = useMemo(
+    () => new Map(usages.map((usage) => [usage, getUsageRegulatoryStatus(usage, today, product)])),
+    [usages, today, product],
+  );
 
   // Usages filtrés par la culture initiale (si fournie)
   // Même portée directionnelle et mêmes restrictions que dans la recherche.
   const cultureFilteredUsages = useMemo(() => {
-    const activeUsages = usages.filter(isActiveProductUsage);
-    if (!initialCulture) return activeUsages;
+    const visibleUsages = mode === "authorized"
+      ? usages.filter((usage) => statuses.get(usage) === "authorized")
+      : usages;
+    if (!initialCulture) return visibleUsages;
     const matcher = createEphyCultureMatcher(initialCulture);
-    return activeUsages.filter(matcher.matches);
-  }, [usages, initialCulture]);
+    return visibleUsages.filter(matcher.matches);
+  }, [usages, initialCulture, mode, statuses]);
 
   // Liste des cibles disponibles pour les usages de la culture filtrée
   const availableCibles = useMemo(() => {
@@ -85,7 +113,31 @@ export function UsagesModal({
     return list;
   }, [cultureFilteredUsages, selectedCible, search]);
 
-  const renderItem = ({ item }: { item: ProductUsage }) => (
+  const rows = useMemo<UsageListRow[]>(() => {
+    const groups = [
+      { key: "authorized", title: "Usages autorisés", accepts: (status: string) => status === "authorized" },
+      { key: "withdrawn", title: "Usages retirés — délais de stock", accepts: (status: string) => status.startsWith("withdrawn_") },
+      { key: "unknown", title: "Usages à vérifier — statut ou délai non disponible", accepts: (status: string) => status === "unknown" },
+    ];
+    return groups.flatMap((group) => {
+      const groupUsages = filtered.filter((usage) => group.accepts(statuses.get(usage) ?? "unknown"));
+      if (!groupUsages.length) return [];
+      return [
+        { kind: "header" as const, key: group.key, title: `${group.title} (${groupUsages.length})` },
+        ...groupUsages.map((usage, index) => ({
+          kind: "usage" as const,
+          key: `${group.key}-${usage.usage_id ?? usage.usage_key ?? usage.usage ?? usage.culture}-${index}`,
+          usage,
+        })),
+      ];
+    });
+  }, [filtered, statuses]);
+
+  const renderItem = useCallback(({ item: row }: { item: UsageListRow }) => {
+    if (row.kind === "header") return <Text style={styles.sectionTitle}>{row.title}</Text>;
+    const item = row.usage;
+    const beeWarning = getBeeWarningForConditions([item.condition]);
+    return (
     <View style={styles.usageCard}>
       {/* Culture + cible */}
       <View style={styles.usageHeader}>
@@ -118,6 +170,26 @@ export function UsagesModal({
             <Text style={styles.detailValue}>{item.dar} j</Text>
           </View>
         ) : null}
+        {item.dar_bbch ? (
+          <View style={styles.detailChip}>
+            <Text style={styles.detailLabel}>DAR en stade</Text>
+            <Text style={styles.detailValue}>BBCH {item.dar_bbch}</Text>
+          </View>
+        ) : null}
+        {item.stade_cultural_min_bbch || item.stade_cultural_max_bbch ? (
+          <View style={styles.detailChip}>
+            <Text style={styles.detailLabel}>Stades d’application</Text>
+            <Text style={styles.detailValue}>
+              BBCH {item.stade_cultural_min_bbch || "—"} à {item.stade_cultural_max_bbch || "—"}
+            </Text>
+          </View>
+        ) : null}
+        {item.intervalle_min_appli ? (
+          <View style={styles.detailChip}>
+            <Text style={styles.detailLabel}>Intervalle min.</Text>
+            <Text style={styles.detailValue}>{item.intervalle_min_appli} j</Text>
+          </View>
+        ) : null}
         {item.nb_max_appli ? (
           <View style={styles.detailChip}>
             <Text style={styles.detailLabel}>Max appli.</Text>
@@ -139,8 +211,27 @@ export function UsagesModal({
         <Text style={styles.conditionText}>{item.condition}</Text>
       ) : null}
 
+      <View style={styles.restrictionBadges}>
+        {beeWarning ? (
+          <Pressable
+            style={({ pressed }) => [styles.beeBadge,
+              beeWarning === "restricted-during-flowering" && styles.beeBadgeFlowering,
+              beeWarning === "restricted-in-presence-of-bees" && styles.beeBadgePresence,
+              pressed && { opacity: 0.65 }]}
+            onPress={() => Alert.alert("Logo Abeille", `${getBeeWarningLabel(beeWarning)}. Consultez l’étiquette et les conditions d’emploi officielles.`)}
+            accessibilityRole="button"
+            accessibilityLabel={`Avertissement abeilles : ${getBeeWarningLabel(beeWarning)}`}
+            accessibilityHint="Touchez pour afficher l’explication du logo Abeille"
+          >
+            <Text style={styles.beeBadgeText}>🐝</Text>
+          </Pressable>
+        ) : null}
+        {isClosedShelterOnlyUsage(item) ? <ClosedShelterBadge /> : null}
+      </View>
+      <UsageRegulatoryNotice usage={item} today={today} product={product} />
     </View>
-  );
+    );
+  }, [today, product]);
 
   return (
     <Modal
@@ -155,7 +246,7 @@ export function UsagesModal({
           <View style={styles.header}>
             <View style={{ flex: 1 }}>
               <Text style={styles.headerTitle} numberOfLines={1}>
-                Usages autorisés
+                {mode === "authorized" ? "Usages autorisés" : "Usages et délais de stock"}
               </Text>
               <Text style={styles.headerSubtitle} numberOfLines={1}>
                 {productName}
@@ -168,6 +259,8 @@ export function UsagesModal({
                 pressed && { opacity: 0.6 },
               ]}
               onPress={onClose}
+              accessibilityRole="button"
+              accessibilityLabel="Fermer les usages"
             >
               <IconSymbol name="xmark.circle.fill" size={28} color="#687076" />
             </Pressable>
@@ -249,11 +342,10 @@ export function UsagesModal({
             </View>
           ) : (
             <FlatList
-              data={filtered}
-              keyExtractor={(item, index) =>
-                `${item.usage ?? item.culture}-${index}`
-              }
+              data={rows}
+              keyExtractor={(item) => item.key}
               renderItem={renderItem}
+              extraData={today}
               contentContainerStyle={styles.listContent}
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
@@ -363,6 +455,18 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     gap: 10,
   },
+  sectionTitle: {
+    color: "#334155",
+    fontSize: 14,
+    lineHeight: 21,
+    fontWeight: "700",
+    marginTop: 10,
+  },
+  restrictionBadges: { flexDirection: "row", alignItems: "center", gap: 8 },
+  beeBadge: { backgroundColor: "#FFF7ED", borderColor: "#FDBA74", borderWidth: 1, borderRadius: 8, padding: 7 },
+  beeBadgeFlowering: { backgroundColor: "#FEF2F2", borderColor: "#FCA5A5" },
+  beeBadgePresence: { backgroundColor: "#FFF1F2", borderColor: "#FDA4AF" },
+  beeBadgeText: { fontSize: 17, lineHeight: 22 },
   emptyContainer: {
     flex: 1,
     alignItems: "center",

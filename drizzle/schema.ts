@@ -35,8 +35,10 @@ export const devices = pgTable("devices", {
   id: serial("id").primaryKey(),
   /** Identifiant unique de l'appareil (androidId ou idfv iOS) */
   deviceId: varchar("deviceId", { length: 255 }).notNull().unique(),
-  /** Nombre total de recherches effectuées sur cet appareil */
+  /** Nombre de recherches effectuées pendant la période courante */
   searchCount: integer("searchCount").default(0).notNull(),
+  /** Période UTC YYYY-MM du compteur courant */
+  searchPeriod: varchar("searchPeriod", { length: 7 }).notNull().default("1970-01"),
   /** L'appareil a-t-il un abonnement Premium actif ? */
   isPremium: boolean("isPremium").default(false).notNull(),
   /** Première utilisation de l'app sur cet appareil */

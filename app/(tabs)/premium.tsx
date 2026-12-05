@@ -13,6 +13,7 @@ import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useApp } from "@/lib/app-context";
 import { useIAPContext } from "@/lib/iap-context";
 import type { SubscriptionType } from "@/lib/iap-service";
+import { FREE_SEARCH_LIMIT, FREE_STOCK_LIMIT } from "@/lib/entitlements";
 
 export default function PremiumScreen() {
   const { isPremium: appIsPremium, setPremium } = useApp();
@@ -32,6 +33,24 @@ export default function PremiumScreen() {
 
   // L'utilisateur est premium si l'un des deux systèmes le confirme
   const isPremium = appIsPremium || iapIsPremium;
+
+  const featureRows = [
+    ["Recherche par produit ou n° AMM", "Inclus", "Inclus"],
+    ["Produits autorisés et stocks encore utilisables", "Inclus", "Inclus"],
+    ["Logos Abeille et Serre", "Inclus", "Inclus"],
+    ["Usages réglementaires et sources officielles", "Inclus", "Inclus"],
+    ["Recherches mensuelles", `${FREE_SEARCH_LIMIT} max`, "Illimitées"],
+    ["Recherche par culture / intervention", "—", "Inclus"],
+    ["Recherche par matière active", "—", "Inclus"],
+    ["Reconnaissance par photo", "—", "Inclus"],
+    ["Ajout multiple au stock", "—", "Inclus"],
+    ["Stock", `${FREE_STOCK_LIMIT} produits`, "Illimité"],
+    ["Filtres avancés", "—", "Inclus"],
+    ["Alertes réglementaires et échéances", "—", "Inclus"],
+    ["Export Excel, CSV ou PDF", "Bloqué", "Inclus"],
+    ["Synchronisation et sauvegarde cloud", "—", "Inclus"],
+    ["Accès prioritaire aux nouvelles données", "—", "Inclus"],
+  ] as const;
 
   const annualEquivalent = monthlyAmount !== null ? monthlyAmount * 12 : null;
   const annualSavingPercent =
@@ -112,7 +131,8 @@ export default function PremiumScreen() {
             />
             <Text style={styles.activeTitle}>Premium actif</Text>
             <Text style={styles.activeSubtitle}>
-              Recherches illimitées, stock illimité et export PDF disponibles.
+              Toutes les fonctions Premium sont disponibles : recherches
+              illimitées, stock illimité, photos, filtres, alertes et exports.
             </Text>
           </View>
           <Text style={styles.manageText}>
@@ -152,21 +172,18 @@ export default function PremiumScreen() {
         {/* Comparison table */}
         <View style={styles.content}>
           <View style={styles.comparisonCard}>
-            <View style={styles.comparisonRow}>
-              <Text style={styles.featureLabel}>Recherches</Text>
-              <Text style={styles.freeValue}>20 max</Text>
-              <Text style={styles.premiumValue}>Illimité</Text>
+            <View style={[styles.comparisonRow, styles.comparisonHeaderRow]}>
+              <Text style={styles.featureLabel}>Fonctionnalité</Text>
+              <Text style={styles.freeValue}>Gratuit</Text>
+              <Text style={styles.premiumValue}>Premium</Text>
             </View>
-            <View style={styles.comparisonRow}>
-              <Text style={styles.featureLabel}>Stock</Text>
-              <Text style={styles.freeValue}>20 produits</Text>
-              <Text style={styles.premiumValue}>Illimité</Text>
-            </View>
-            <View style={styles.comparisonRow}>
-              <Text style={styles.featureLabel}>Export PDF</Text>
-              <Text style={styles.freeValue}>✗</Text>
-              <Text style={styles.premiumValue}>✓</Text>
-            </View>
+            {featureRows.map(([label, free, premium]) => (
+              <View style={styles.comparisonRow} key={label}>
+                <Text style={styles.featureLabel}>{label}</Text>
+                <Text style={styles.freeValue}>{free}</Text>
+                <Text style={styles.premiumValue}>{premium}</Text>
+              </View>
+            ))}
           </View>
 
           {/* Subscription options */}
@@ -341,6 +358,10 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderBottomWidth: 1,
     borderBottomColor: "#E5E7EB",
+  },
+  comparisonHeaderRow: {
+    paddingTop: 0,
+    borderBottomColor: "#CBD5E1",
   },
   featureLabel: {
     flex: 2,

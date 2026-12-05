@@ -8,6 +8,10 @@ function createIndex(): CultureSearchIndex {
     cultures: ["Orge"],
     search: () => ({
       products: [],
+      authorizedProducts: [],
+      stockUsableProducts: [],
+      withdrawnProducts: [],
+      matchedUsagesByAmm: new Map(),
       ciblesByAmm: new Map(),
       beeRestrictedAmms: new Set(),
       beeWarningsByAmm: new Map(),

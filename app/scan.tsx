@@ -22,7 +22,7 @@ import { trpc } from "@/lib/trpc";
 
 export default function ScanScreen() {
   const router = useRouter();
-  const { performSearch } = useApp();
+  const { performSearch, isPremium } = useApp();
   const { products: dynamicProducts, riskPhrases: dynamicRiskPhrases } = useData();
   const [permission, requestPermission] = useCameraPermissions();
 
@@ -33,6 +33,17 @@ export default function ScanScreen() {
 
   const processImage = useCallback(
     async (uri: string) => {
+      if (!isPremium) {
+        Alert.alert(
+          "Fonction Premium",
+          "La reconnaissance d’un produit par photo est disponible avec l’offre Premium. La recherche manuelle par produit ou numéro AMM reste gratuite.",
+          [
+            { text: "Plus tard", style: "cancel" },
+            { text: "Voir Premium", onPress: () => router.replace("/premium" as any) },
+          ],
+        );
+        return;
+      }
       // Check search limit FIRST (before processing image)
       const canDo = await performSearch();
       if (!canDo) {
@@ -173,7 +184,7 @@ export default function ScanScreen() {
         setIsProcessing(false);
       }
     },
-    [performSearch, router, analyzeMutation]
+    [performSearch, router, analyzeMutation, isPremium]
   );
 
   const takePicture = useCallback(async () => {

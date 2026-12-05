@@ -8,7 +8,7 @@ import { storagePut } from "./storage";
 import { syncDevice, incrementDeviceSearch } from "./db";
 import { parseInventoryOcrResponse } from "./inventory-ocr";
 
-const FREE_SEARCH_LIMIT = 20;
+const FREE_SEARCH_LIMIT = 50;
 
 export const appRouter = router({
   system: systemRouter,

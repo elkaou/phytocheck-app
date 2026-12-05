@@ -60,6 +60,9 @@ export function getDisplayedCommercialName(product: ClassifiedProduct): string {
   return product.matchedName || product.nom;
 }
 
+// Un seul collateur : localeCompare avec options en recrée un à chaque comparaison.
+const commercialNameCollator = new Intl.Collator("fr", { sensitivity: "base" });
+
 export function isProductNameInStock(
   product: ClassifiedProduct,
   stock: readonly StockNameRecord[],
@@ -249,7 +252,7 @@ export function searchBySubstance(
   results.sort((a, b) => {
     const nameA = a.matchedName || a.nom;
     const nameB = b.matchedName || b.nom;
-    return nameA.localeCompare(nameB, "fr", { sensitivity: "base" });
+    return commercialNameCollator.compare(nameA, nameB);
   });
 
   return results.slice(0, limit);
@@ -361,16 +364,23 @@ export function extractActiveSubstanceNames(
   return names;
 }
 
+export interface ExactSubstanceSearchOptions {
+  /** Inclut les correspondances retirées sans présumer de leurs usages utilisables. */
+  includeRetired?: boolean;
+}
+
 /**
- * Recherche les produits homologués dont l'ensemble des matières actives est
+ * Recherche les produits dont l'ensemble des matières actives est
  * exactement identique à celui demandé. Les concentrations ne sont pas
  * comparées : la recherche porte sur les matières actives elles-mêmes.
+ * Par défaut, les produits retirés sont exclus pour les appelants historiques.
  */
 export function searchByExactSubstances(
   substances: string[],
   limit = 10000,
   dynamicProducts?: Product[],
   dynamicRiskPhrases?: Record<string, RiskPhrase[]>,
+  options: ExactSubstanceSearchOptions = {},
 ): ClassifiedProduct[] {
   const requested = new Set(
     substances.map(normalizeActiveSubstanceName).filter(Boolean),
@@ -391,9 +401,9 @@ export function searchByExactSubstances(
     if (![...requested].every((substance) => actual.has(substance))) continue;
 
     const classified = classifyProductWithData(product, dataRiskPhrases);
-    // La page dédiée porte sur les produits homologués ; les produits retirés
-    // restent accessibles depuis leur fiche, mais ne sont pas proposés ici.
-    if (classified.classification === "retire") continue;
+    // Inclure une correspondance n'accorde aucune autorisation d'utilisation.
+    // L'appelant doit vérifier les usages et leurs délais à la date courante.
+    if (!options.includeRetired && classified.classification === "retire") continue;
 
     // Une même AMM peut correspondre à plusieurs noms commerciaux. Chaque
     // nom doit rester une carte indépendante afin que le stock soit comparé
@@ -422,7 +432,7 @@ export function sortProductsWithStockFirst(
     const inStockDifference =
       Number(stockedAmms.has(b.amm)) - Number(stockedAmms.has(a.amm));
     if (inStockDifference !== 0) return inStockDifference;
-    return a.nom.localeCompare(b.nom, "fr", { sensitivity: "base" });
+    return commercialNameCollator.compare(a.nom, b.nom);
   });
 }
 
@@ -436,10 +446,9 @@ export function sortProductsWithStockItemsFirst(
       Number(isProductNameInStock(b, stock)) -
       Number(isProductNameInStock(a, stock));
     if (inStockDifference !== 0) return inStockDifference;
-    return getDisplayedCommercialName(a).localeCompare(
+    return commercialNameCollator.compare(
+      getDisplayedCommercialName(a),
       getDisplayedCommercialName(b),
-      "fr",
-      { sensitivity: "base" },
     );
   });
 }

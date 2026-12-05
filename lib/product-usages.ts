@@ -27,9 +27,50 @@ function getUsageRows(
   // prioritaire afin de respecter la source réglementaire publiée.
   if (usages && Object.prototype.hasOwnProperty.call(usages, usageAmm)) {
     const rows = usages[usageAmm];
-    return Array.isArray(rows) ? rows : [];
+    if (!Array.isArray(rows)) return [];
+
+    // Un cache mobile peut encore contenir une ancienne exportation des usages
+    // sans les délais réglementaires ajoutés ensuite. Ne pas laisser cette
+    // version historique transformer un stock encore utilisable en historique :
+    // lorsque la ligne distante est legacy et qu'une ligne embarquée possède la
+    // même clé E-Phy, compléter uniquement les champs réglementaires manquants.
+    const bundledRows = BUNDLED_USAGE_DATA[usageAmm] ?? [];
+    if (bundledRows.length === 0) return rows;
+
+    return rows.map((row) => {
+      if (!isLegacyRegulatoryRow(row)) return row;
+      const bundled = findMatchingUsageRow(row, bundledRows);
+      return bundled ? { ...bundled, ...row } : row;
+    });
   }
   return BUNDLED_USAGE_DATA[usageAmm] ?? [];
+}
+
+function isLegacyRegulatoryRow(row: ProductUsage): boolean {
+  return (
+    row.regulatory_dates_known === undefined &&
+    !row.date_retrait_usage &&
+    !row.date_fin_distribution &&
+    !row.date_fin_utilisation
+  );
+}
+
+function findMatchingUsageRow(
+  row: ProductUsage,
+  bundledRows: readonly ProductUsage[],
+): ProductUsage | undefined {
+  return bundledRows.find((candidate) => {
+    if (row.usage_key && candidate.usage_key) {
+      return row.usage_key === candidate.usage_key;
+    }
+    if (row.usage_id && candidate.usage_id) {
+      return row.usage_id === candidate.usage_id;
+    }
+    return (
+      row.culture === candidate.culture &&
+      row.application === candidate.application
+    );
+  });
 }
 
 /**

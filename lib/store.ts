@@ -1,15 +1,28 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { ClassifiedProduct } from "./product-service";
+import { FREE_SEARCH_LIMIT, FREE_STOCK_LIMIT } from "./entitlements";
 
 const STORAGE_KEYS = {
   STOCK: "phytocheck_stock",
   SEARCH_COUNT: "phytocheck_search_count",
+  SEARCH_PERIOD: "phytocheck_search_period",
   IS_PREMIUM: "phytocheck_is_premium",
 };
 
-// Freemium limits
-export const FREE_SEARCH_LIMIT = 20;
-export const FREE_STOCK_LIMIT = 20;
+export { FREE_SEARCH_LIMIT, FREE_STOCK_LIMIT } from "./entitlements";
+
+function currentSearchPeriod(date = new Date()): string {
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+async function ensureCurrentSearchPeriod(): Promise<void> {
+  const period = currentSearchPeriod();
+  const storedPeriod = await AsyncStorage.getItem(STORAGE_KEYS.SEARCH_PERIOD);
+  if (storedPeriod !== period) {
+    await AsyncStorage.setItem(STORAGE_KEYS.SEARCH_PERIOD, period);
+    await AsyncStorage.setItem(STORAGE_KEYS.SEARCH_COUNT, "0");
+  }
+}
 
 // Stock item (simplified product for storage)
 export interface StockItem {
@@ -146,6 +159,7 @@ export async function isInStock(amm: string): Promise<boolean> {
 // Get search count
 export async function getSearchCount(): Promise<number> {
   try {
+    await ensureCurrentSearchPeriod();
     const data = await AsyncStorage.getItem(STORAGE_KEYS.SEARCH_COUNT);
     return data ? parseInt(data, 10) : 0;
   } catch {
@@ -156,6 +170,7 @@ export async function getSearchCount(): Promise<number> {
 /** Remet le compteur à zéro pour l'aperçu Web de développement uniquement. */
 export async function resetSearchCount(): Promise<void> {
   await AsyncStorage.setItem(STORAGE_KEYS.SEARCH_COUNT, "0");
+  await AsyncStorage.setItem(STORAGE_KEYS.SEARCH_PERIOD, currentSearchPeriod());
 }
 
 /** Remplace le compteur local par la valeur de référence du serveur. */
@@ -164,6 +179,7 @@ export async function setSearchCountValue(count: number): Promise<void> {
     ? Math.max(0, Math.floor(count))
     : 0;
   await AsyncStorage.setItem(STORAGE_KEYS.SEARCH_COUNT, String(normalized));
+  await AsyncStorage.setItem(STORAGE_KEYS.SEARCH_PERIOD, currentSearchPeriod());
 }
 
 // Increment search count. Une recherche multiple peut compter plusieurs bidons identifiés.

@@ -6,6 +6,7 @@ import {
   StyleSheet,
   Text,
   View,
+  Alert,
 } from "react-native";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import * as Haptics from "expo-haptics";
@@ -26,6 +27,7 @@ interface StockFilterPanelProps {
   farmCultures: string[];
   onChange: (filters: StockFilters) => void;
   onReset: () => void;
+  isPremium?: boolean;
 }
 
 function FilterChip({
@@ -60,6 +62,7 @@ export function StockFilterPanel({
   farmCultures,
   onChange,
   onReset,
+  isPremium = false,
 }: StockFilterPanelProps) {
   const router = useRouter();
   const [visible, setVisible] = useState(false);
@@ -76,6 +79,17 @@ export function StockFilterPanel({
   };
 
   const openPanel = () => {
+    if (!isPremium) {
+      Alert.alert(
+        "Fonction Premium",
+        "Les filtres avancés par culture, fonction, statut et échéance sont disponibles avec l’offre Premium.",
+        [
+          { text: "Plus tard", style: "cancel" },
+          { text: "Voir Premium", onPress: () => router.push("/premium") },
+        ],
+      );
+      return;
+    }
     // Les choix sont locaux à la fenêtre. Aucun recalcul de la liste Stock ne
     // s’exécute pendant que l’utilisateur coche les critères.
     setDraftFilters({
@@ -139,14 +153,16 @@ export function StockFilterPanel({
       <Pressable
         style={({ pressed }) => [
           styles.trigger,
+          !isPremium && styles.triggerLocked,
           pressed && styles.buttonPressed,
         ]}
         onPress={openPanel}
         accessibilityRole="button"
-        accessibilityLabel="Filtrer le stock"
+        accessibilityLabel={isPremium ? "Filtrer le stock" : "Filtrer le stock, fonctionnalité Premium"}
+        accessibilityState={{ disabled: !isPremium }}
       >
         <MaterialIcons name="tune" size={20} color="#0A7EA4" />
-        <Text style={styles.triggerText}>Filtrer</Text>
+        <Text style={styles.triggerText}>{isPremium ? "Filtrer" : "Filtrer 🔒"}</Text>
         {activeCount > 0 ? (
           <View style={styles.countBadge}>
             <Text style={styles.countBadgeText}>{activeCount}</Text>
@@ -418,6 +434,11 @@ const styles = StyleSheet.create({
     borderColor: "#BAE6FD",
     borderRadius: 12,
     backgroundColor: "#F0F9FF",
+  },
+  triggerLocked: {
+    opacity: 0.72,
+    borderColor: "#CBD5E1",
+    backgroundColor: "#F8FAFC",
   },
   triggerText: { color: "#0A7EA4", fontSize: 14, fontWeight: "800" },
   countBadge: {

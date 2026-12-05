@@ -15,7 +15,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import {
   getProductByAMM,
-  ClassifiedProduct,
   getClassificationLabel,
   getClassificationColor,
   getClassificationBgColor,
@@ -28,7 +27,9 @@ import {
 import { useApp } from "@/lib/app-context";
 import { useData, ProductUsage } from "@/lib/data-context";
 import { getProductQuantityUnit } from "@/lib/product-quantity-unit";
-import { getUsagesForProduct, isActiveProductUsage } from "@/lib/product-usages";
+import { getUsagesForProduct } from "@/lib/product-usages";
+import { getUsageRegulatoryStatus } from "@/lib/usage-regulatory";
+import { useRegulatoryDate } from "@/lib/use-regulatory-date";
 
 export default function ProductDetailScreen() {
   const params = useLocalSearchParams<{
@@ -71,15 +72,28 @@ export default function ProductDetailScreen() {
     "add",
   );
   const [showUsagesModal, setShowUsagesModal] = useState(false);
+  const [usagesModalMode, setUsagesModalMode] = useState<"authorized" | "stock">("stock");
+  const today = useRegulatoryDate();
   const inStock = amm ? isProductInStock(amm) : false;
 
   const currentQuantity = amm ? getProductQuantity(amm) : 0;
 
   // Les PCP portent leurs usages sur l'AMM française de référence.
-  const productUsages: ProductUsage[] = product
-    ? getUsagesForProduct(product, dynamicUsages).filter(isActiveProductUsage)
-    : [];
-  const hasUsages = productUsages.length > 0;
+  // Conserver également les lignes retirées, expirées ou sans délai connu.
+  const productUsages: ProductUsage[] = useMemo(
+    () => product ? getUsagesForProduct(product, dynamicUsages) : [],
+    [product, dynamicUsages],
+  );
+  const usageStatuses = useMemo(
+    () => productUsages.map((usage) => getUsageRegulatoryStatus(usage, today, product ?? undefined)),
+    [productUsages, today, product],
+  );
+  const authorizedUsageCount = usageStatuses.filter((status) => status === "authorized").length;
+  const hasStockUsageDetails = product?.classification === "retire" ||
+    usageStatuses.some((status) => status !== "authorized") ||
+    productUsages.some((usage) => /^(retrait|retire)$/i.test(
+      usage.etat?.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "") ?? "",
+    ));
   const emergencyAuthorizationsForProduct = useMemo(
     () =>
       amm ? getEmergencyAuthorizationsForAmm(emergencyAuthorizations, amm) : [],
@@ -182,7 +196,7 @@ export default function ProductDetailScreen() {
       } else if (result === "limit") {
         Alert.alert(
           "Limite atteinte",
-          "Vous avez atteint la limite de 20 produits en stock. Passez à Premium pour un stock illimité.",
+          "Vous avez atteint la limite de 50 produits en stock. Passez à Premium pour un stock illimité.",
         );
       } else if (result === "unit_mismatch") {
         Alert.alert(
@@ -478,7 +492,8 @@ export default function ProductDetailScreen() {
                   });
                 }}
                 accessibilityRole="button"
-                accessibilityLabel="Rechercher les produits homologués avec les mêmes matières actives"
+                accessibilityLabel="Rechercher les produits avec les mêmes matières actives ayant des usages autorisés ou des stocks encore utilisables"
+                accessibilityHint="Ouvre les correspondances exactes de composition selon les usages et délais à la date courante"
               >
                 <View style={styles.activeSubstancesHeader}>
                   <Text style={styles.infoLabel}>Substances actives</Text>
@@ -488,8 +503,8 @@ export default function ProductDetailScreen() {
                   {product.substancesActives.split(" | ").join("\n")}
                 </Text>
                 <Text style={styles.activeSubstancesHint}>
-                  Touchez pour rechercher les produits homologués avec la même
-                  composition
+                  Touchez pour rechercher la même composition : usages autorisés
+                  ou stocks encore utilisables
                 </Text>
               </Pressable>
             ) : null}
@@ -514,7 +529,7 @@ export default function ProductDetailScreen() {
 
             {product.gammeUsage ? (
               <View style={styles.infoRow}>
-                <Text style={styles.infoLabel}>Gamme d'usage</Text>
+                <Text style={styles.infoLabel}>Gamme d’usage</Text>
                 <Text style={styles.infoValue}>{product.gammeUsage}</Text>
               </View>
             ) : null}
@@ -569,19 +584,44 @@ export default function ProductDetailScreen() {
             </View>
           ) : null}
 
-          {/* Bouton Usages — uniquement pour les produits autorisés avec des usages disponibles */}
-          {isAuthorise && hasUsages && (
+          {/* Seules les lignes réellement autorisées portent ce libellé. */}
+          {isAuthorise && authorizedUsageCount > 0 && (
             <Pressable
               style={({ pressed }) => [
                 styles.usagesButton,
                 pressed && { opacity: 0.85, transform: [{ scale: 0.97 }] },
               ]}
-              onPress={() => setShowUsagesModal(true)}
+              onPress={() => {
+                setUsagesModalMode("authorized");
+                setShowUsagesModal(true);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Consulter les usages autorisés"
             >
               <IconSymbol name="list.bullet" size={22} color="#FFFFFF" />
               <Text style={styles.usagesButtonText}>
-                Usages autorisés ({productUsages.length})
+                Usages autorisés ({authorizedUsageCount})
               </Text>
+              <IconSymbol name="chevron.right" size={20} color="#FFFFFF" />
+            </Pressable>
+          )}
+
+          {hasStockUsageDetails && (
+            <Pressable
+              style={({ pressed }) => [
+                styles.usagesButton,
+                styles.stockUsagesButton,
+                pressed && { opacity: 0.85, transform: [{ scale: 0.97 }] },
+              ]}
+              onPress={() => {
+                setUsagesModalMode("stock");
+                setShowUsagesModal(true);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Consulter les usages et délais de stock, y compris les usages expirés ou à vérifier"
+            >
+              <IconSymbol name="list.bullet" size={22} color="#FFFFFF" />
+              <Text style={styles.usagesButtonText}>Usages et délais de stock</Text>
               <IconSymbol name="chevron.right" size={20} color="#FFFFFF" />
             </Pressable>
           )}
@@ -660,6 +700,8 @@ export default function ProductDetailScreen() {
         visible={showUsagesModal}
         productName={name && name !== product.nom ? name : product.nom}
         usages={productUsages}
+        product={product}
+        mode={usagesModalMode}
         onClose={() => setShowUsagesModal(false)}
         initialCulture={initialCulture}
       />
@@ -900,6 +942,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 10,
   },
+  stockUsagesButton: { backgroundColor: "#B45309" },
   usagesButtonText: {
     fontSize: 16,
     fontWeight: "700",

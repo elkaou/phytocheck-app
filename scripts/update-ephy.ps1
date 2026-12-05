@@ -100,6 +100,16 @@ try {
 
     Write-Step "Extraction de tous les fichiers CSV"
     Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [IO.Compression.ZipFile]::OpenRead($zipPath)
+    try {
+        $usageEntry = $archive.Entries | Where-Object { $_.Name -eq "produits_usages_utf8.csv" } | Select-Object -First 1
+        if (-not $usageEntry) { throw "Archive sans produits_usages_utf8.csv : date source inconnue." }
+        $sourceDateIso = $usageEntry.LastWriteTime.ToString("yyyy-MM-dd")
+        $sourceDate = $usageEntry.LastWriteTime.ToString("dd/MM/yyyy")
+    } finally {
+        $archive.Dispose()
+    }
+    Write-Host "Date de l'export officiel (archive CSV) : $sourceDate"
     [IO.Compression.ZipFile]::ExtractToDirectory($zipPath, $extractPath)
 
     $required = @(
@@ -134,6 +144,7 @@ try {
         "--risks", $csvPaths["produits_phrases_de_risque_utf8.csv"],
         "--usages", $csvPaths["produits_usages_utf8.csv"],
         "--conditions", $csvPaths["produits_condition_emploi_utf8.csv"],
+        "--source-date", $sourceDateIso,
         "--out-dir", (Join-Path $app "assets\data")
     )
     if ($pcp) {
@@ -164,8 +175,8 @@ try {
     }
 
     $localManifest = Get-Content -LiteralPath (Join-Path $app "assets\data\manifest.json") -Raw | ConvertFrom-Json
-    if ($localManifest.updated_at -ne $today) {
-        throw "Le manifeste n'a pas la date attendue. Attendu : $today ; obtenu : $($localManifest.updated_at)"
+    if ($localManifest.updated_at -ne $sourceDate) {
+        throw "Le manifeste n'a pas la date source attendue. Attendu : $sourceDate ; obtenu : $($localManifest.updated_at)"
     }
     Write-Host "Manifeste local : $($localManifest.products_count) produits, $($localManifest.usages_count) usages, date $($localManifest.updated_at)"
 
@@ -215,7 +226,7 @@ try {
     $stamp = [DateTimeOffset]::Now.ToUnixTimeSeconds()
     try {
         $remoteManifest = Invoke-RestMethod "https://elkaou.github.io/phytocheck-data/manifest.json?cb=$stamp"
-        if ($remoteManifest.updated_at -ne $today) {
+        if ($remoteManifest.updated_at -ne $sourceDate -or $remoteManifest.dataset_revision -ne $localManifest.dataset_revision) {
             Write-Warning "GitHub Pages n'est pas encore à jour : $($remoteManifest.updated_at)"
         } else {
             Write-Host "GitHub Pages à jour : $($remoteManifest.products_count) produits, $($remoteManifest.usages_count) usages" -ForegroundColor Green

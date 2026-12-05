@@ -39,6 +39,45 @@ describe("product-usages", () => {
     ).toBe(true);
   });
 
+  it("complète un cache legacy de FOSBURI avec ses délais embarqués", () => {
+    const usages = getUsagesForProduct(
+      { amm: "2080145", referenceAmm: undefined },
+      {
+        "2080145": [
+          {
+            culture: "Blé",
+            application: "Désherbage",
+            etat: "Retrait",
+            usage_id: "15105912",
+          },
+          {
+            culture: "Orge",
+            application: "Désherbage",
+            etat: "Retrait",
+            usage_id: "15105913",
+          },
+        ],
+      },
+    );
+
+    expect(usages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          culture: "Blé",
+          date_fin_distribution: "2026-06-10",
+          date_fin_utilisation: "2026-12-10",
+          regulatory_dates_known: true,
+        }),
+        expect.objectContaining({
+          culture: "Orge",
+          date_fin_distribution: "2026-06-10",
+          date_fin_utilisation: "2026-12-10",
+          regulatory_dates_known: true,
+        }),
+      ]),
+    );
+  });
+
   it("détecte uniquement la restriction sous abri fermé", () => {
     expect(
       isClosedShelterOnlyUsage({

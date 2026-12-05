@@ -3,6 +3,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import { Platform } from "react-native";
 
 import type { EmergencyAuthorization } from "./emergency-authorizations";
+import bundleManifest from "@/assets/data/manifest.json";
 
 // URL de base GitHub Pages — source de vérité pour les données réglementaires.
 const GITHUB_PAGES_BASE = "https://elkaou.github.io/phytocheck-data";
@@ -12,6 +13,7 @@ const CACHE_KEYS = {
   LAST_UPDATE: "@phytocheck/last_remote_update",
   REMOTE_VERSION: "@phytocheck/remote_version",
   EMERGENCY_VERSION: "@phytocheck/emergency_authorizations_version",
+  ACTIVE_SNAPSHOT: "@phytocheck/active_ephy_snapshot",
 };
 
 // Chemins fichiers locaux (FileSystem — pour les gros fichiers JSON)
@@ -21,6 +23,8 @@ const FILE_PATHS = {
   USAGES: (FileSystem.documentDirectory ?? "") + "phytocheck_usages.json",
   EMERGENCY_AUTHORIZATIONS: (FileSystem.documentDirectory ?? "") + "phytocheck_emergency_authorizations.json",
 };
+const SNAPSHOTS_ROOT = (FileSystem.documentDirectory ?? "") + "phytocheck_revisions/";
+const DATA_FILES = ["products.json", "risk-phrases.json", "usages.json"] as const;
 
 // Intervalle minimum entre deux vérifications (1 h en ms)
 const CHECK_INTERVAL_MS = 1 * 60 * 60 * 1000;
@@ -38,7 +42,15 @@ export interface DataManifest {
   products_count: number;
   risks_count: number;
   usages_count?: number;
+  schema_version?: number;
+  dataset_revision?: string;
+  content_hashes?: Record<string, string>;
   emergency_authorizations?: EmergencyAuthorizationsManifest;
+}
+
+interface ActiveSnapshot {
+  directory: string;
+  manifest: DataManifest;
 }
 
 interface UpdatePlan {
@@ -91,13 +103,101 @@ function emergencyManifestIsValid(manifest: DataManifest): boolean {
   );
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+
+function manifestIsValid(value: unknown): value is DataManifest {
+  if (!isRecord(value) || typeof value.updated_at !== "string" || !parseVersionTimestamp(value.updated_at)) return false;
+  for (const field of ["products_count", "risks_count", "usages_count"]) {
+    if (field === "usages_count" && value[field] === undefined) continue;
+    if (!Number.isInteger(value[field]) || (value[field] as number) < 0) return false;
+  }
+  if (value.schema_version !== undefined && (!Number.isInteger(value.schema_version) || (value.schema_version as number) < 1 || (value.schema_version as number) > 2)) return false;
+  if (value.dataset_revision !== undefined && (typeof value.dataset_revision !== "string" || !/^[a-zA-Z0-9._-]{1,128}$/.test(value.dataset_revision))) return false;
+  if ((value.schema_version as number) >= 2) {
+    if (!value.dataset_revision || !isRecord(value.content_hashes) || value.usages_count === undefined) return false;
+    const hashes = value.content_hashes;
+    if (DATA_FILES.some((file) => typeof hashes[file] !== "string" || !/^md5:[a-f0-9]{32}$/.test(hashes[file] as string))) return false;
+  }
+  return true;
+}
+
+function sourceAmmIsValid(value: unknown): value is string {
+  // Ephy inclut aussi des mélanges, ex. « 2190686/2161101 ».
+  return typeof value === "string" && /^\d+(?:\s*[/+-]\s*\d+)*$/.test(value);
+}
+
+function strictIsoDate(value: unknown): boolean {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + "T00:00:00Z");
+  return Number(value.slice(0, 4)) >= 1900 && !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function usagesAreValid(value: unknown, schema = 1): value is Record<string, unknown[]> {
+  if (!isRecord(value)) return false;
+  return Object.entries(value).every(([amm, entries]) => {
+    if (!sourceAmmIsValid(amm) || !Array.isArray(entries)) return false;
+    const keys = new Set<string>();
+    return entries.every((entry) => {
+      if (!isRecord(entry) || typeof entry.culture !== "string" || !entry.culture.trim()) return false;
+      if (entry.usage_id !== undefined && (typeof entry.usage_id !== "string" || !/^\d+$/.test(entry.usage_id))) return false;
+      if (schema >= 2) {
+        if (typeof entry.regulatory_dates_known !== "boolean" || typeof entry.usage !== "string" || !entry.usage || typeof entry.usage_key !== "string" || !entry.usage_key || keys.has(entry.usage_key)) return false;
+        keys.add(entry.usage_key);
+      }
+      for (const field of ["date_decision", "date_retrait_usage", "date_fin_distribution", "date_fin_utilisation"]) {
+        if (entry[field] != null && !strictIsoDate(entry[field])) return false;
+      }
+      const withdrawal = entry.date_retrait_usage as string | undefined;
+      const distribution = entry.date_fin_distribution as string | undefined;
+      const useEnd = entry.date_fin_utilisation as string | undefined;
+      const inconsistent = (withdrawal && distribution && distribution < withdrawal) ||
+        (withdrawal && useEnd && useEnd < withdrawal) || (distribution && useEnd && distribution > useEnd);
+      return !inconsistent || entry.regulatory_dates_known === false;
+    });
+  });
+}
+
+function snapshotDataIsValid(products: unknown, risks: unknown, usages: unknown, manifest?: DataManifest): boolean {
+  if (!Array.isArray(products) || !products.length || !products.every((product) => isRecord(product) && sourceAmmIsValid(product.amm))) return false;
+  if (!isRecord(risks) || !Object.values(risks).every((entries) => Array.isArray(entries) && entries.every((entry) => isRecord(entry) && typeof entry.code === "string"))) return false;
+  if (!usagesAreValid(usages, manifest?.schema_version)) return false;
+  if (manifest) {
+    if (products.length !== manifest.products_count || Object.keys(risks).length !== manifest.risks_count) return false;
+    if (manifest.usages_count !== undefined && Object.values(usages as Record<string, unknown[]>).reduce((count, entries) => count + entries.length, 0) !== manifest.usages_count) return false;
+  }
+  return true;
+}
+
+async function readActiveSnapshot(): Promise<ActiveSnapshot | null> {
+  const raw = await AsyncStorage.getItem(CACHE_KEYS.ACTIVE_SNAPSHOT);
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw);
+    if (!isRecord(value) || typeof value.directory !== "string" || !value.directory.startsWith(SNAPSHOTS_ROOT) || value.directory.includes("..") || !manifestIsValid(value.manifest)) return null;
+    return value as unknown as ActiveSnapshot;
+  } catch { return null; }
+}
+
 async function ephyNeedsUpdate(manifest: DataManifest, bundleDate?: string): Promise<boolean> {
+  const snapshot = await readActiveSnapshot();
   const cachedVersion = await AsyncStorage.getItem(CACHE_KEYS.REMOTE_VERSION);
   const remoteTimestamp = parseVersionTimestamp(manifest.updated_at);
-  const referenceVersion = cachedVersion ?? bundleDate ?? "01/01/2000";
+  const referenceVersion = snapshot?.manifest.updated_at ?? cachedVersion ?? bundleDate ?? bundleManifest.updated_at;
   const referenceTimestamp = parseVersionTimestamp(referenceVersion);
 
   if (remoteTimestamp > referenceTimestamp) return true;
+  if (remoteTimestamp < referenceTimestamp) return false;
+  const referenceManifest = snapshot?.manifest ?? (!cachedVersion ? bundleManifest as DataManifest : undefined);
+  if ((manifest.schema_version ?? 1) > (referenceManifest?.schema_version ?? 1)) return true;
+  if (manifest.dataset_revision && manifest.dataset_revision !== referenceManifest?.dataset_revision) return true;
+  if (snapshot) {
+    const data = await Promise.all(DATA_FILES.map((file) => readLocalFile(snapshot.directory + file)));
+    return !snapshotDataIsValid(data[0], data[1], data[2], snapshot.manifest);
+  }
+  // Le bundle est déjà un instantané complet : inutile de le retélécharger.
+  if (!cachedVersion && manifest.dataset_revision && manifest.dataset_revision === (bundleManifest as DataManifest).dataset_revision) return false;
 
   // Une mise à jour peut avoir lieu le même jour : comparer le volume des produits.
   if (remoteTimestamp === referenceTimestamp && manifest.products_count !== undefined) {
@@ -155,7 +255,11 @@ async function checkForUpdate(
       return null;
     }
 
-    const manifest = (await response.json()) as DataManifest;
+    const manifest: unknown = await response.json();
+    if (!manifestIsValid(manifest)) {
+      console.log("[DataUpdate] Invalid regulatory manifest");
+      return null;
+    }
     const [updateEphy, updateEmergencyAuthorizations] = await Promise.all([
       ephyNeedsUpdate(manifest, bundleDate),
       emergencyAuthorizationsNeedUpdate(manifest, bundleEmergencyDate),
@@ -181,52 +285,36 @@ async function checkForUpdate(
 }
 
 async function downloadEphyData(manifest: DataManifest): Promise<boolean> {
-  const productsUrl = cacheBust(`${GITHUB_PAGES_BASE}/products.json`);
-  const riskUrl = cacheBust(`${GITHUB_PAGES_BASE}/risk-phrases.json`);
-  const usagesUrl = cacheBust(`${GITHUB_PAGES_BASE}/usages.json`);
-  const temporaryPaths = [
-    FILE_PATHS.PRODUCTS + ".tmp",
-    FILE_PATHS.RISK_PHRASES + ".tmp",
-    FILE_PATHS.USAGES + ".tmp",
-  ];
-
+  const directory = `${SNAPSHOTS_ROOT}${manifest.dataset_revision ?? "legacy"}-${Date.now()}-${Math.random().toString(36).slice(2)}/`;
+  let activated = false;
   try {
-    const [productsResult, riskResult, usagesResult] = await Promise.all([
-      FileSystem.downloadAsync(productsUrl, temporaryPaths[0]),
-      FileSystem.downloadAsync(riskUrl, temporaryPaths[1]),
-      FileSystem.downloadAsync(usagesUrl, temporaryPaths[2]),
-    ]);
-
-    if (productsResult.status !== 200 || riskResult.status !== 200) {
-      console.log("[DataUpdate] E-Phy download failed:", productsResult.status, riskResult.status);
-      return false;
+    await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
+    // Attendre aussi les échecs : aucun téléchargement encore en cours lors
+    // du nettoyage. Le pointeur actif n'est jamais modifié partiellement.
+    const results = await Promise.allSettled(DATA_FILES.map((file) =>
+      FileSystem.downloadAsync(cacheBust(`${GITHUB_PAGES_BASE}/${file}`), directory + file)));
+    if (results.some((result) => result.status === "rejected" || result.value.status !== 200)) return false;
+    const data = await Promise.all(DATA_FILES.map((file) => readLocalFile(directory + file)));
+    if (!snapshotDataIsValid(data[0], data[1], data[2], manifest)) return false;
+    for (const file of DATA_FILES) {
+      const expected = manifest.content_hashes?.[file];
+      if (!expected) continue;
+      const info = await FileSystem.getInfoAsync(directory + file, { md5: true });
+      if (!info.exists || !('md5' in info) || `md5:${info.md5}` !== expected) return false;
     }
-
-    const productsCheck = await readLocalFile(temporaryPaths[0]);
-    if (!Array.isArray(productsCheck) || productsCheck.length === 0) {
-      console.log("[DataUpdate] Downloaded products.json is invalid or empty");
-      return false;
-    }
-
-    await Promise.all([
-      FileSystem.moveAsync({ from: temporaryPaths[0], to: FILE_PATHS.PRODUCTS }),
-      FileSystem.moveAsync({ from: temporaryPaths[1], to: FILE_PATHS.RISK_PHRASES }),
-    ]);
-
-    if (usagesResult.status === 200) {
-      await FileSystem.moveAsync({ from: temporaryPaths[2], to: FILE_PATHS.USAGES });
-    } else {
-      await FileSystem.deleteAsync(temporaryPaths[2], { idempotent: true });
-    }
-
-    await AsyncStorage.setItem(CACHE_KEYS.REMOTE_VERSION, manifest.updated_at);
-    console.log("[DataUpdate] E-Phy cache updated:", productsCheck.length, "products");
+    await FileSystem.writeAsStringAsync(directory + "manifest.json", JSON.stringify(manifest), { encoding: FileSystem.EncodingType.UTF8 });
+    // Seule activation : une écriture atomique de la clé vers un dossier complet.
+    await AsyncStorage.setItem(CACHE_KEYS.ACTIVE_SNAPSHOT, JSON.stringify({ directory, manifest }));
+    activated = true;
+    // Compat métadonnée ancienne ; le pointeur est désormais source de vérité.
+    try { await AsyncStorage.setItem(CACHE_KEYS.REMOTE_VERSION, manifest.updated_at); } catch { /* snapshot déjà validé et activé */ }
+    console.log("[DataUpdate] E-Phy snapshot activated:", manifest.dataset_revision ?? manifest.updated_at);
     return true;
   } catch (error) {
     console.log("[DataUpdate] Error downloading E-Phy data:", error);
     return false;
   } finally {
-    await Promise.allSettled(temporaryPaths.map((path) => FileSystem.deleteAsync(path, { idempotent: true })));
+    if (!activated) await FileSystem.deleteAsync(directory, { idempotent: true }).catch(() => undefined);
   }
 }
 
@@ -279,7 +367,8 @@ async function downloadAndCache(plan: UpdatePlan): Promise<boolean> {
     ]);
 
     const success = results.some(Boolean);
-    if (success) await AsyncStorage.setItem(CACHE_KEYS.LAST_UPDATE, Date.now().toString());
+    const allRequestedSucceeded = (!plan.updateEphy || results[0]) && (!plan.updateEmergencyAuthorizations || results[1]);
+    if (allRequestedSucceeded) await AsyncStorage.setItem(CACHE_KEYS.LAST_UPDATE, Date.now().toString());
     return success;
   } catch (error) {
     console.log("[DataUpdate] Background download error:", error);
@@ -297,6 +386,15 @@ export async function loadCachedData(): Promise<{
   try {
     if (Platform.OS === "web") return null;
 
+    const snapshot = await readActiveSnapshot();
+    if (snapshot) {
+      const data = await Promise.all(DATA_FILES.map((file) => readLocalFile(snapshot.directory + file)));
+      if (!snapshotDataIsValid(data[0], data[1], data[2], snapshot.manifest)) return null;
+      return { products: data[0] as unknown[], riskPhrases: data[1] as Record<string, unknown[]>, usages: data[2] as Record<string, unknown[]>, updatedAt: snapshot.manifest.updated_at };
+    }
+    // Un pointeur corrompu ne doit pas reconstituer un snapshot depuis des
+    // anciens fichiers d'origine indépendante.
+    if (await AsyncStorage.getItem(CACHE_KEYS.ACTIVE_SNAPSHOT)) return null;
     const updatedAt = await AsyncStorage.getItem(CACHE_KEYS.REMOTE_VERSION);
     if (!updatedAt) return null;
 
@@ -306,11 +404,11 @@ export async function loadCachedData(): Promise<{
       readLocalFile(FILE_PATHS.USAGES),
     ]);
 
-    if (!Array.isArray(products) || !products.length || !riskPhrases) return null;
+    if (!Array.isArray(products) || !products.length || !isRecord(riskPhrases)) return null;
     return {
       products,
       riskPhrases: riskPhrases as Record<string, unknown[]>,
-      usages: (usages ?? {}) as Record<string, unknown[]>,
+      usages: (usagesAreValid(usages) ? usages : {}) as Record<string, unknown[]>,
       updatedAt,
     };
   } catch (error) {
@@ -356,6 +454,8 @@ export async function clearDataCache(): Promise<void> {
     AsyncStorage.removeItem(CACHE_KEYS.LAST_UPDATE),
     AsyncStorage.removeItem(CACHE_KEYS.REMOTE_VERSION),
     AsyncStorage.removeItem(CACHE_KEYS.EMERGENCY_VERSION),
+    AsyncStorage.removeItem(CACHE_KEYS.ACTIVE_SNAPSHOT),
+    FileSystem.deleteAsync(SNAPSHOTS_ROOT, { idempotent: true }),
     FileSystem.deleteAsync(FILE_PATHS.PRODUCTS, { idempotent: true }),
     FileSystem.deleteAsync(FILE_PATHS.RISK_PHRASES, { idempotent: true }),
     FileSystem.deleteAsync(FILE_PATHS.USAGES, { idempotent: true }),

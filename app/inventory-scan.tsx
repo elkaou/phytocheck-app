@@ -27,11 +27,16 @@ import {
 import { getInventoryRegulatoryStatus } from "@/lib/inventory-regulatory-status";
 import { formatStockQuantity } from "@/lib/quantity";
 import { getProductQuantityUnit } from "@/lib/product-quantity-unit";
+import {
+  getBeeWarningForAmm,
+  getBeeWarningForConditions,
+  getBeeWarningLabel,
+  type BeeWarningLevel,
+} from "@/lib/bee-restrictions";
 import type { ClassifiedProduct } from "@/lib/product-service";
 import {
   applyManualInventoryCorrection,
   countAutomaticInventorySearches,
-  getInventorySearchChargeNotice,
 } from "@/lib/inventory-scan-utils";
 import { trpc } from "@/lib/trpc";
 
@@ -45,7 +50,7 @@ export default function InventoryScanScreen() {
     remainingSearches,
     isPremium,
   } = useApp();
-  const { products, riskPhrases, emergencyAuthorizations } = useData();
+  const { products, riskPhrases, usages, emergencyAuthorizations } = useData();
   const [permission, requestPermission] = useCameraPermissions();
   const analyzeMutation = trpc.analyzeInventoryPhoto.useMutation();
 
@@ -74,12 +79,12 @@ export default function InventoryScanScreen() {
 
   const processImage = useCallback(
     async (uri: string) => {
-      if (!isPremium && remainingSearches === 0) {
+      if (!isPremium) {
         Alert.alert(
-          "Limite atteinte",
-          "Vous n’avez plus de recherche disponible. Passez à Premium pour analyser plusieurs bidons sans limite.",
+          "Fonction Premium",
+          "L’ajout multiple de produits par photo est réservé à l’offre Premium. Ajoutez gratuitement les produits un par un depuis leurs fiches.",
           [
-            { text: "Annuler" },
+            { text: "Plus tard", style: "cancel" },
             {
               text: "Voir Premium",
               onPress: () => router.replace("/premium" as never),
@@ -210,12 +215,12 @@ export default function InventoryScanScreen() {
 
   const confirmInventoryCapture = useCallback(
     (onConfirm: () => void) => {
-      if (!isPremium && remainingSearches === 0) {
+      if (!isPremium) {
         Alert.alert(
-          "Limite atteinte",
-          "Vous n’avez plus de recherche disponible. Passez à Premium pour analyser plusieurs bidons sans limite.",
+          "Fonction Premium",
+          "L’ajout multiple de produits par photo est réservé à l’offre Premium.",
           [
-            { text: "Annuler" },
+            { text: "Plus tard", style: "cancel" },
             {
               text: "Voir Premium",
               onPress: () => router.replace("/premium" as never),
@@ -225,21 +230,9 @@ export default function InventoryScanScreen() {
         return;
       }
 
-      if (isPremium) {
-        onConfirm();
-        return;
-      }
-
-      Alert.alert(
-        "Décompte de l’ajout multiple",
-        getInventorySearchChargeNotice(remainingSearches, isPremium),
-        [
-          { text: "Annuler", style: "cancel" },
-          { text: "Continuer", onPress: onConfirm },
-        ],
-      );
+      onConfirm();
     },
-    [isPremium, remainingSearches, router],
+    [isPremium, router],
   );
 
   const takePicture = useCallback(
@@ -299,7 +292,7 @@ export default function InventoryScanScreen() {
       if (result === "limit") {
         Alert.alert(
           "Limite de stock atteinte",
-          "La version gratuite est limitée à 20 produits en stock. Passez à Premium pour un stock illimité.",
+          "La version gratuite est limitée à 50 produits en stock. Passez à Premium pour un stock illimité.",
           [
             { text: "Annuler" },
             {
@@ -513,6 +506,11 @@ export default function InventoryScanScreen() {
 
       const displayedName = item.stockDisplayName || item.product.nom;
       const regulatoryStatus = getInventoryRegulatoryStatus(item.product);
+      const beeWarningLevel: BeeWarningLevel | undefined =
+        getBeeWarningForAmm(item.product.amm) ??
+        getBeeWarningForConditions(
+          (usages[item.product.amm] ?? []).map((usage) => usage.condition),
+        );
       const existingStockItem = stock.find(
         (stockItem) => stockItem.amm === item.product?.amm,
       );
@@ -546,6 +544,26 @@ export default function InventoryScanScreen() {
               {regulatoryStatus.label}
             </Text>
           </View>
+          {beeWarningLevel ? (
+            <View
+              style={[
+                styles.beeBadge,
+                beeWarningLevel === "restricted-during-flowering" &&
+                  styles.beeBadgeFlowering,
+                beeWarningLevel === "restricted-in-presence-of-bees" &&
+                  styles.beeBadgePresence,
+              ]}
+              accessible
+              accessibilityLabel={`Avertissement abeilles : ${getBeeWarningLabel(
+                beeWarningLevel,
+              )}`}
+            >
+              <Text style={styles.beeBadgeText}>🐝</Text>
+              <Text style={styles.beeBadgeLabel}>
+                {getBeeWarningLabel(beeWarningLevel)}
+              </Text>
+            </View>
+          ) : null}
           {item.detectedName && item.detectedName !== displayedName ? (
             <Text style={styles.cardHint}>
               Étiquette lue : {item.detectedName}
@@ -618,6 +636,7 @@ export default function InventoryScanScreen() {
       selectAmbiguousProduct,
       stock,
       toggleAmbiguousContainer,
+      usages,
     ],
   );
 
@@ -928,6 +947,34 @@ const styles = StyleSheet.create({
   },
   regulatoryBadgeText: {
     flexShrink: 1,
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "700",
+  },
+  beeBadge: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 8,
+    borderWidth: 1,
+    borderColor: "#F59E0B",
+    backgroundColor: "#FEF3C7",
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  beeBadgeFlowering: {
+    borderColor: "#DC2626",
+    backgroundColor: "#FEE2E2",
+  },
+  beeBadgePresence: {
+    borderColor: "#EA580C",
+    backgroundColor: "#FFEDD5",
+  },
+  beeBadgeText: { fontSize: 17, lineHeight: 20 },
+  beeBadgeLabel: {
+    color: "#92400E",
     fontSize: 12,
     lineHeight: 16,
     fontWeight: "700",

@@ -29,18 +29,22 @@ import {
   getClassificationLabel,
   getClassificationColor,
   getClassificationBgColor,
-  sortProductsWithStockFirst,
   sortProductsWithStockItemsFirst,
-  filterHomologatedProducts,
   isProductNameInStock,
 } from "@/lib/product-service";
 import { useApp } from "@/lib/app-context";
-import { useData } from "@/lib/data-context";
+import { useData, type ProductUsage } from "@/lib/data-context";
 import {
   getCultureSuggestions,
   type CultureSuggestion,
 } from "@/lib/culture-aliases";
-import { createCultureSearchIndex } from "@/lib/culture-search";
+import { createCultureSearchIndex, type CultureSearchResult } from "@/lib/culture-search";
+import { useRegulatoryDate } from "@/lib/use-regulatory-date";
+import {
+  getUpcomingUsageDeadlineWarning,
+  getUsageRegulatoryStatus,
+  isUsageStockUsable,
+} from "@/lib/usage-regulatory";
 import {
   getBeeWarningForAmm,
   getBeeWarningForProduct,
@@ -74,6 +78,10 @@ type TypeFilter = (typeof TYPE_FILTERS)[number];
 // créer cinquante vues détaillées avant d'afficher les résultats. Les suivants
 // restent disponibles immédiatement avec « Afficher les produits suivants ».
 const CULTURE_RESULT_PAGE_SIZE = 20;
+
+// Comparateur réutilisé : ni le statut réglementaire ni le stock ne changent
+// la place d'un nom commercial dans une recherche par matière active.
+const substanceNameCollator = new Intl.Collator("fr", { sensitivity: "base" });
 
 /**
  * Une même AMM peut être indexée avec son nom principal et plusieurs noms
@@ -122,6 +130,104 @@ function deduplicateResultsByAmm(
   return Array.from(byAmm.values());
 }
 
+export type SearchRegulatorySection = "authorized" | "stockUsable" | "historical";
+
+export interface SearchRegulatorySections {
+  authorized: ClassifiedProduct[];
+  stockUsable: ClassifiedProduct[];
+  historical: ClassifiedProduct[];
+  usagesBySection: Record<SearchRegulatorySection, ReadonlyMap<string, readonly ProductUsage[]>>;
+}
+
+/** La cible est appliquée aux lignes AVANT le classement et le repli sur les stocks. */
+export function getSearchRegulatorySections(
+  products: readonly ClassifiedProduct[],
+  matchedUsagesByAmm: ReadonlyMap<string, readonly ProductUsage[]>,
+  today: string,
+  selectedCible: string | null = null,
+): SearchRegulatorySections {
+  const sections: SearchRegulatorySections = {
+    authorized: [], stockUsable: [], historical: [],
+    usagesBySection: {
+      authorized: new Map(), stockUsable: new Map(), historical: new Map(),
+    },
+  };
+  const rowsBySection = sections.usagesBySection as Record<
+    SearchRegulatorySection, Map<string, readonly ProductUsage[]>
+  >;
+  for (const product of products) {
+    const matchedRows = matchedUsagesByAmm.get(product.amm) ?? [];
+    const selectedRows = selectedCible
+      ? matchedRows.filter((usage) => usage.cible?.trim() === selectedCible)
+      : matchedRows;
+    if (selectedCible && selectedRows.length === 0) continue;
+    const rows: Record<SearchRegulatorySection, ProductUsage[]> = {
+      authorized: [], stockUsable: [], historical: [],
+    };
+    for (const usage of selectedRows) {
+      const status = getUsageRegulatoryStatus(usage, today, product);
+      const section: SearchRegulatorySection = status === "authorized"
+        ? "authorized" : isUsageStockUsable(status) ? "stockUsable" : "historical";
+      rows[section].push(usage);
+    }
+    for (const section of ["authorized", "stockUsable", "historical"] as const) {
+      // Sans lignes, aucun bandeau ne peut affirmer qu'un usage est autorisé.
+      if (rows[section].length > 0 || (section === "historical" && selectedRows.length === 0)) {
+        sections[section].push(product);
+        rowsBySection[section].set(product.amm, rows[section]);
+      }
+    }
+  }
+  return sections;
+}
+
+/** Fusion des catégories, une carte par AMM et nom visible, avant le tri global. */
+export function getAlphabeticalSubstanceResults(
+  sections: Pick<SearchRegulatorySections, "authorized" | "stockUsable" | "historical">,
+  includeHistory: boolean,
+): { item: ClassifiedProduct; section: SearchRegulatorySection }[] {
+  const byCommercialName = new Map<string, {
+    item: ClassifiedProduct; section: SearchRegulatorySection;
+  }>();
+  for (const section of ["authorized", "stockUsable", "historical"] as const) {
+    if (section === "historical" && !includeHistory) continue;
+    for (const item of sections[section]) {
+      const key = JSON.stringify([item.amm, item.matchedName || item.nom]);
+      // Une AMM à usages mixtes ne doit pas dupliquer chaque nom commercial.
+      if (!byCommercialName.has(key)) byCommercialName.set(key, { item, section });
+    }
+  }
+  return Array.from(byCommercialName.values()).sort((left, right) =>
+    substanceNameCollator.compare(
+      left.item.matchedName || left.item.nom,
+      right.item.matchedName || right.item.nom,
+    ) || substanceNameCollator.compare(left.item.amm, right.item.amm),
+  );
+}
+
+export function getSearchRegulatoryVisibility(
+  searchType: "name" | "substance" | "culture",
+  authorizedCount: number,
+  stockRequested: boolean,
+  historyRequested: boolean,
+) {
+  const stockFallback = searchType === "culture" && authorizedCount === 0;
+  return {
+    stockFallback,
+    showStockUsable: searchType !== "culture" || stockFallback || stockRequested,
+    showHistorical: historyRequested,
+  };
+}
+
+/** Une alerte seulement si une échéance connue arrive dans moins d'un an. */
+export function getSearchRegulatorySummaryLabel(
+  rows: readonly ProductUsage[],
+  today: string,
+  product: ClassifiedProduct,
+): string {
+  return getUpcomingUsageDeadlineWarning(rows, today, product)?.label ?? "";
+}
+
 export default function SearchScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ mode?: string; q?: string }>();
@@ -138,6 +244,7 @@ export default function SearchScreen() {
     usages,
     emergencyAuthorizations,
   } = useData();
+  const today = useRegulatoryDate();
 
   // --- États recherche par nom/AMM ---
   const [query, setQuery] = useState(params.q || "");
@@ -148,10 +255,9 @@ export default function SearchScreen() {
   const [searchType, setSearchType] = useState<
     "name" | "substance" | "culture"
   >("name");
-  // Les recherches commencent par les produits homologués. Le bouton permet
-  // ensuite de réafficher les produits retirés à la demande.
-  const [filterHomologues, setFilterHomologues] = useState(true);
-  const [retiredFallbackActive, setRetiredFallbackActive] = useState(false);
+  // Les délais expirés ou inconnus ne s'affichent qu'à la demande explicite.
+  const [showHistoricalResults, setShowHistoricalResults] = useState(false);
+  const [showCultureStockUsable, setShowCultureStockUsable] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
 
   const handleBeeBadgePress = useCallback((level: BeeWarningLevel) => {
@@ -178,6 +284,7 @@ export default function SearchScreen() {
   const [cultureBeeWarningsByAmm, setCultureBeeWarningsByAmm] = useState<
     ReadonlyMap<string, BeeWarningLevel>
   >(new Map());
+  const [cultureRegulatoryResult, setCultureRegulatoryResult] = useState<CultureSearchResult | null>(null);
   const [visibleCultureResultCount, setVisibleCultureResultCount] = useState(
     CULTURE_RESULT_PAGE_SIZE,
   );
@@ -186,12 +293,31 @@ export default function SearchScreen() {
   const isDevelopmentPreview =
     Platform.OS === "web" && process.env.NODE_ENV !== "production";
 
+  const showPremiumRequired = useCallback(
+    (feature: string) => {
+      Alert.alert(
+        "Fonction Premium",
+        `${feature} est disponible avec l’offre Premium. La recherche par produit ou numéro AMM reste accessible gratuitement.`,
+        [
+          { text: "Plus tard", style: "cancel" },
+          { text: "Voir Premium", onPress: () => router.push("/premium") },
+        ],
+      );
+    },
+    [router],
+  );
+
   const scrollViewRef = useRef<ScrollView>(null);
   const resultsRef = useRef<View>(null);
   const filtersRef = useRef<View>(null);
   const isNavigatingToProduct = useRef(false);
   const savedScrollY = useRef(0);
   const cultureSearchRequestId = useRef(0);
+  const completedCultureSearch = useRef<{
+    name: string; type: TypeFilter; index: typeof deferredCultureSearchIndex; today: string;
+  } | null>(null);
+  const regulatoryDateRef = useRef(today);
+  regulatoryDateRef.current = today;
 
   // La recherche manuelle n'a pas besoin des usages E‑Phy. L'index coûteux
   // est donc construit seulement au premier besoin de la recherche par culture.
@@ -241,55 +367,97 @@ export default function SearchScreen() {
     return Array.from(cibles).sort((a, b) => a.localeCompare(b, "fr"));
   }, [searchType, results, cultureCiblesByAmm]);
 
-  // Produits filtrés par cible sélectionnée
-  const cibleFilteredResults = useMemo(() => {
-    if (!selectedCible || searchType !== "culture") return results;
-    return results.filter((product) =>
-      cultureCiblesByAmm.get(product.amm)?.includes(selectedCible),
-    );
-  }, [selectedCible, results, searchType, cultureCiblesByAmm]);
-
   const stockByAmm = useMemo(
     () => new Map(stock.map((item) => [item.amm, item] as const)),
     [stock],
   );
   const stockedAmms = useMemo(() => new Set(stockByAmm.keys()), [stockByAmm]);
 
-  const filteredResults = useMemo(() => {
-    const statusFiltered =
-      searchType !== "culture"
-        ? filterHomologatedProducts(results, !filterHomologues)
-        : results;
-    return sortProductsWithStockItemsFirst(statusFiltered, stock);
-  }, [filterHomologues, results, searchType, stock]);
+  // Accès direct AMM → usages pour les seuls résultats manuels.
+  const manualUsagesByAmm = useMemo(() => {
+    const rows = new Map<string, readonly ProductUsage[]>();
+    if (searchType !== "culture") {
+      for (const product of results) {
+        if (!rows.has(product.amm)) rows.set(product.amm, getUsagesForProduct(product, usages));
+      }
+    }
+    return rows;
+  }, [results, searchType, usages]);
 
-  const displayedManualResults = useMemo(() => {
-    const manualResults =
-      searchType === "culture" || !retiredFallbackActive
-        ? filteredResults
-        : sortProductsWithStockItemsFirst(
-            filterHomologatedProducts(results, true),
-            stock,
-          );
-    return searchType === "name"
-      ? deduplicateResultsByAmm(manualResults)
-      : manualResults;
-  }, [filteredResults, retiredFallbackActive, results, searchType, stock]);
+  const regulatorySections = useMemo(() => getSearchRegulatorySections(
+    results,
+    searchType === "culture"
+      ? cultureRegulatoryResult?.matchedUsagesByAmm ?? new Map()
+      : manualUsagesByAmm,
+    today,
+    searchType === "culture" ? selectedCible : null,
+  ), [results, searchType, cultureRegulatoryResult, manualUsagesByAmm, today, selectedCible]);
 
-  const uniqueCibleFilteredResults = useMemo(
-    () => deduplicateCultureResultsByAmm(cibleFilteredResults, stock),
-    [cibleFilteredResults, stock],
+  const sortedRegulatorySections = useMemo(() => {
+    const sort = (products: ClassifiedProduct[]) => searchType === "substance"
+      ? products : sortProductsWithStockItemsFirst(
+      searchType === "culture" ? deduplicateCultureResultsByAmm(products, stock)
+        : searchType === "name" ? deduplicateResultsByAmm(products) : products,
+      stock,
+    );
+    return {
+      authorized: sort(regulatorySections.authorized),
+      stockUsable: sort(regulatorySections.stockUsable),
+      historical: sort(regulatorySections.historical),
+    };
+  }, [regulatorySections, searchType, stock]);
+
+  const regulatoryVisibility = getSearchRegulatoryVisibility(
+    searchType, sortedRegulatorySections.authorized.length,
+    showCultureStockUsable, showHistoricalResults,
   );
-
-  const sortedCibleFilteredResults = useMemo(
-    () => sortProductsWithStockItemsFirst(uniqueCibleFilteredResults, stock),
-    [uniqueCibleFilteredResults, stock],
+  const cultureStockFallback = regulatoryVisibility.stockFallback;
+  const showStockUsableSection = regulatoryVisibility.showStockUsable;
+  useEffect(() => {
+    // Une fois dévoilés (même par repli), les stocks restent visibles jusqu'à une nouvelle recherche.
+    if (!isSearching && hasSearched && cultureStockFallback && sortedRegulatorySections.stockUsable.length > 0) {
+      setShowCultureStockUsable(true);
+    }
+  }, [isSearching, hasSearched, cultureStockFallback, sortedRegulatorySections.stockUsable.length]);
+  const displayedSections = useMemo(() => ([
+    { key: "authorized" as const, title: "Usages autorisés", products: sortedRegulatorySections.authorized },
+    ...(showStockUsableSection ? [{ key: "stockUsable" as const, title: "Produits retirés — stocks encore utilisables", products: sortedRegulatorySections.stockUsable }] : []),
+    ...(regulatoryVisibility.showHistorical ? [{ key: "historical" as const, title: "Usages retirés — délais expirés ou non disponibles", products: sortedRegulatorySections.historical }] : []),
+  ]), [sortedRegulatorySections, showStockUsableSection, regulatoryVisibility.showHistorical]);
+  const alphabeticalSubstanceResults = useMemo(
+    () => searchType === "substance"
+      ? getAlphabeticalSubstanceResults(sortedRegulatorySections, regulatoryVisibility.showHistorical)
+      : [],
+    [searchType, sortedRegulatorySections, regulatoryVisibility.showHistorical],
   );
+  const displayedResultCount = searchType === "substance"
+    ? alphabeticalSubstanceResults.length
+    : displayedSections.reduce((count, section) => count + section.products.length, 0);
 
-  const visibleCultureResults = useMemo(
-    () => sortedCibleFilteredResults.slice(0, visibleCultureResultCount),
-    [sortedCibleFilteredResults, visibleCultureResultCount],
-  );
+  // Les avertissements et libellés sont mémoïsés par résultat/section, pas par catalogue.
+  const resultMetadata = useMemo(() => {
+    const metadata = new Map<string, {
+      label: string; beeWarningLevel?: BeeWarningLevel; hasClosedShelterOnlyUsage: boolean;
+    }>();
+    for (const section of ["authorized", "stockUsable", "historical"] as const) {
+      for (const product of sortedRegulatorySections[section]) {
+        const key = `${section}:${product.amm}`;
+        if (metadata.has(key)) continue;
+        const rows = searchType === "culture"
+          ? regulatorySections.usagesBySection[section].get(product.amm) ?? []
+          : manualUsagesByAmm.get(product.amm) ?? [];
+        const beeWarningLevel = searchType === "culture"
+          ? cultureBeeWarningsByAmm.get(product.amm) ?? getBeeWarningForAmm(product.amm)
+          : getBeeWarningForProduct(product, usages) ?? getBeeWarningForAmm(product.amm);
+        metadata.set(key, {
+          label: getSearchRegulatorySummaryLabel(rows, today, product),
+          beeWarningLevel,
+          hasClosedShelterOnlyUsage: rows.some(isClosedShelterOnlyUsage),
+        });
+      }
+    }
+    return metadata;
+  }, [sortedRegulatorySections, regulatorySections, searchType, manualUsagesByAmm, cultureBeeWarningsByAmm, usages, today]);
 
   // Les suggestions restent vides jusqu'à l'activation volontaire de la recherche culture.
   const [allCultures, setAllCultures] = useState<string[]>([]);
@@ -358,8 +526,10 @@ export default function SearchScreen() {
     (cultureName: string, typeFilter: TypeFilter) => {
       setIsSearching(true);
       setSearchType("culture");
-      setRetiredFallbackActive(false);
+      setShowHistoricalResults(false);
+      setShowCultureStockUsable(false);
       setSelectedCible(null); // Réinitialiser le filtre cible à chaque nouvelle recherche
+      completedCultureSearch.current = null;
       setVisibleCultureResultCount(CULTURE_RESULT_PAGE_SIZE);
       const requestId = ++cultureSearchRequestId.current;
 
@@ -367,12 +537,15 @@ export default function SearchScreen() {
         if (requestId !== cultureSearchRequestId.current) return;
         const cultureSearchIndex = await prepareCultureSearch();
         if (requestId !== cultureSearchRequestId.current) return;
-        const found = cultureSearchIndex.search(cultureName, typeFilter);
+        const searchDay = regulatoryDateRef.current;
+        const found = cultureSearchIndex.search(cultureName, typeFilter, { mode: "all", today: searchDay });
 
         setResults(found.products);
+        setCultureRegulatoryResult(found);
         setCultureCiblesByAmm(found.ciblesByAmm);
         setCultureBeeRestrictedAmms(found.beeRestrictedAmms);
         setCultureBeeWarningsByAmm(found.beeWarningsByAmm);
+        completedCultureSearch.current = { name: cultureName, type: typeFilter, index: deferredCultureSearchIndex, today: searchDay };
         setHasSearched(true);
         setIsSearching(false);
 
@@ -382,8 +555,29 @@ export default function SearchScreen() {
         }, 150);
       }, 100);
     },
-    [prepareCultureSearch],
+    [prepareCultureSearch, deferredCultureSearchIndex],
   );
+
+  // Recalcul technique seulement : ne jamais appeler performSearch/handleCultureSearch.
+  // Les choix stocks/historique et la cible restent inchangés lors d'un minuit ou d'une mise à jour.
+  useEffect(() => {
+    const previous = completedCultureSearch.current;
+    if (searchType !== "culture" || !hasSearched || !previous) return;
+    if (previous.today === today && previous.index === deferredCultureSearchIndex) return;
+    let cancelled = false;
+    const requestId = ++cultureSearchRequestId.current;
+    void prepareCultureSearch().then((index) => {
+      if (cancelled || requestId !== cultureSearchRequestId.current) return;
+      const found = index.search(previous.name, previous.type, { mode: "all", today });
+      completedCultureSearch.current = { ...previous, index: deferredCultureSearchIndex, today };
+      setResults(found.products);
+      setCultureRegulatoryResult(found);
+      setCultureCiblesByAmm(found.ciblesByAmm);
+      setCultureBeeRestrictedAmms(found.beeRestrictedAmms);
+      setCultureBeeWarningsByAmm(found.beeWarningsByAmm);
+    });
+    return () => { cancelled = true; };
+  }, [today, deferredCultureSearchIndex, prepareCultureSearch, searchType, hasSearched, cultureRegulatoryResult]);
 
   const handleCultureSearch = useCallback(
     async (
@@ -392,6 +586,11 @@ export default function SearchScreen() {
     ) => {
       const name = cultureName || cultureQuery.trim();
       if (!name) return;
+
+      if (!isPremium) {
+        showPremiumRequired("La recherche par culture et intervention");
+        return;
+      }
 
       prepareCultureFilterInteraction(Keyboard.dismiss);
       // Afficher l'écran de travail sans attendre la lecture asynchrone du quota.
@@ -403,7 +602,7 @@ export default function SearchScreen() {
         setIsSearching(false);
         Alert.alert(
           "Limite atteinte",
-          "Vous avez atteint la limite de 20 recherches gratuites. Passez à Premium pour des recherches illimitées.",
+          "Vous avez atteint la limite de 50 recherches gratuites ce mois-ci. Passez à Premium pour des recherches illimitées.",
           [
             { text: "Annuler", style: "cancel" },
             { text: "Voir Premium", onPress: () => router.push("/premium") },
@@ -417,12 +616,16 @@ export default function SearchScreen() {
       setShowCultureSuggestions(false);
       searchByCulture(name, typeFilter);
     },
-    [cultureQuery, selectedTypeFilter, performSearch, router, searchByCulture],
+    [cultureQuery, selectedTypeFilter, performSearch, router, searchByCulture, isPremium, showPremiumRequired],
   );
 
   // Relancer la recherche par culture quand le filtre de type change
   const handleTypeFilterChange = useCallback(
     (filter: TypeFilter) => {
+      if (!isPremium) {
+        showPremiumRequired("La recherche par culture et intervention");
+        return;
+      }
       // Sur Android, conserver le premier appui du filtre et fermer le clavier
       // dans la même action, au lieu de le laisser consommer le toucher.
       prepareCultureFilterInteraction(Keyboard.dismiss);
@@ -444,6 +647,8 @@ export default function SearchScreen() {
       cultureQuery,
       searchByCulture,
       handleCultureSearch,
+      isPremium,
+      showPremiumRequired,
     ],
   );
 
@@ -463,7 +668,10 @@ export default function SearchScreen() {
     (searchQuery: string, type: "name" | "substance" = "name") => {
       setIsSearching(true);
       setSearchType(type);
-      setRetiredFallbackActive(false);
+      setShowHistoricalResults(false);
+      setCultureRegulatoryResult(null);
+      completedCultureSearch.current = null;
+      ++cultureSearchRequestId.current;
         setTimeout(() => {
           const found =
           type === "substance"
@@ -479,11 +687,7 @@ export default function SearchScreen() {
                 dynamicProducts,
                 dynamicRiskPhrases,
               );
-        const homologatedFound = filterHomologatedProducts(found, false);
         setResults(found);
-        setRetiredFallbackActive(
-          filterHomologues && found.length > 0 && homologatedFound.length === 0,
-        );
         setHasSearched(true);
         setIsSearching(false);
 
@@ -527,8 +731,11 @@ export default function SearchScreen() {
         setCultureQuery("");
         setResults([]);
         setHasSearched(false);
-        setFilterHomologues(true);
-        setRetiredFallbackActive(false);
+        setShowHistoricalResults(false);
+        setShowCultureStockUsable(false);
+        setCultureRegulatoryResult(null);
+        completedCultureSearch.current = null;
+        ++cultureSearchRequestId.current;
         setSelectedTypeFilter("Tous");
         setShowCultureSuggestions(false);
         savedScrollY.current = 0;
@@ -547,7 +754,7 @@ export default function SearchScreen() {
       setIsSearching(false);
       Alert.alert(
         "Limite atteinte",
-        "Vous avez atteint la limite de 20 recherches gratuites. Passez à Premium pour des recherches illimitées.",
+        "Vous avez atteint la limite de 50 recherches gratuites ce mois-ci. Passez à Premium pour des recherches illimitées.",
         [
           { text: "Annuler", style: "cancel" },
           { text: "Voir Premium", onPress: () => router.push("/premium") },
@@ -560,6 +767,10 @@ export default function SearchScreen() {
 
   const handleSubstanceSearch = useCallback(async () => {
     if (!substanceQuery.trim()) return;
+    if (!isPremium) {
+      showPremiumRequired("La recherche par matière active");
+      return;
+    }
     // Ne pas laisser la vérification du quota donner l’impression que le bouton
     // n’a pas fonctionné lorsque le catalogue contient beaucoup de produits.
     setSearchType("substance");
@@ -569,7 +780,7 @@ export default function SearchScreen() {
       setIsSearching(false);
       Alert.alert(
         "Limite atteinte",
-        "Vous avez atteint la limite de 20 recherches gratuites. Passez à Premium pour des recherches illimitées.",
+        "Vous avez atteint la limite de 50 recherches gratuites ce mois-ci. Passez à Premium pour des recherches illimitées.",
         [
           { text: "Annuler", style: "cancel" },
           { text: "Voir Premium", onPress: () => router.push("/premium") },
@@ -578,14 +789,18 @@ export default function SearchScreen() {
       return;
     }
     doSearch(substanceQuery.trim(), "substance");
-  }, [substanceQuery, performSearch, router, doSearch]);
+  }, [substanceQuery, performSearch, router, doSearch, isPremium, showPremiumRequired]);
 
   const handleScan = useCallback(() => {
+    if (!isPremium) {
+      showPremiumRequired("La reconnaissance d’un produit par photo");
+      return;
+    }
     router.push("/scan" as any);
-  }, [router]);
+  }, [router, isPremium, showPremiumRequired]);
 
   const renderProduct = useCallback(
-    ({ item }: { item: ClassifiedProduct }) => {
+    ({ item, section }: { item: ClassifiedProduct; section: SearchRegulatorySection }) => {
       const inStock = isProductNameInStock(item, stock);
       const stockItem = inStock
         ? stock.find(
@@ -601,18 +816,13 @@ export default function SearchScreen() {
       // et doivent donc rester visibles dans une recherche par nom/AMM aussi.
       // Les restrictions propres à une ligne d'usage sont ajoutées pour la
       // recherche par culture.
-      const beeWarningLevel =
-        cultureBeeWarningsByAmm.get(item.amm) ??
-        getBeeWarningForProduct(item, usages) ??
-        getBeeWarningForAmm(item.amm);
+      const metadata = resultMetadata.get(`${section}:${item.amm}`);
+      const beeWarningLevel = metadata?.beeWarningLevel;
       const hasBeeRestriction = Boolean(
         beeWarningLevel ||
         (searchType === "culture" && cultureBeeRestrictedAmms.has(item.amm)),
       );
-      const hasClosedShelterOnlyUsage = getUsagesForProduct(
-        item,
-        usages,
-      ).some(isClosedShelterOnlyUsage);
+      const hasClosedShelterOnlyUsage = metadata?.hasClosedShelterOnlyUsage;
 
       return (
         <Pressable
@@ -719,6 +929,15 @@ export default function SearchScreen() {
               </Text>
             </View>
           </View>
+          <Text style={styles.resultSourceState}>
+            État AMM (source) : {item.etat || "Non renseigné"}
+          </Text>
+          {metadata?.label ? (
+            <View style={styles.regulatoryBanner}>
+              <IconSymbol name="exclamationmark.triangle.fill" size={16} color="#B45309" />
+              <Text style={styles.regulatoryBannerText}>{metadata.label}</Text>
+            </View>
+          ) : null}
         </Pressable>
       );
     },
@@ -727,8 +946,8 @@ export default function SearchScreen() {
       searchType,
       cultureQuery,
       cultureBeeRestrictedAmms,
-      cultureBeeWarningsByAmm,
-      usages,
+      resultMetadata,
+      handleBeeBadgePress,
       stock,
     ],
   );
@@ -736,24 +955,25 @@ export default function SearchScreen() {
   // Titre du résultat selon le type de recherche
   const resultsTitle = useMemo(() => {
     if (searchType === "culture") {
-      const count = sortedCibleFilteredResults.length;
       const filterLabel =
         selectedTypeFilter !== "Tous" ? ` — ${selectedTypeFilter}` : "";
       const cibleLabel = selectedCible ? ` · ${selectedCible}` : "";
-      return `${count} produit${count > 1 ? "s" : ""} autorisé${count > 1 ? "s" : ""} sur ${cultureQuery}${filterLabel}${cibleLabel}`;
+      return `Résultats sur ${cultureQuery}${filterLabel}${cibleLabel}`;
     }
-    const count = displayedManualResults.length;
-    return `${count} résultat${count > 1 ? "s" : ""}${filterHomologues ? " (homologués)" : ""}`;
+    if (searchType === "substance") {
+      return `Résultats par ordre alphabétique (${alphabeticalSubstanceResults.length})`;
+    }
+    return "Résultats par statut des usages";
   }, [
     searchType,
-    displayedManualResults,
     cultureQuery,
     selectedTypeFilter,
-    filterHomologues,
-    sortedCibleFilteredResults,
+    selectedCible,
+    alphabeticalSubstanceResults.length,
   ]);
 
   const isCultureSearchLoading = isSearching && searchType === "culture";
+  const isManualSearchLoading = isSearching && searchType !== "culture";
   const searchLoadingDescription =
     searchType === "substance"
       ? `Recherche des produits contenant « ${substanceQuery.trim()} »`
@@ -797,7 +1017,7 @@ export default function SearchScreen() {
             </Pressable>
             {developmentCounterReset && (
               <Text style={styles.resetDevelopmentConfirmation}>
-                Compteur réinitialisé : 20 recherches
+                Compteur réinitialisé : 50 recherches mensuelles
               </Text>
             )}
           </>
@@ -824,29 +1044,29 @@ export default function SearchScreen() {
               Nous vérifions les produits autorisés et leurs usages E‑Phy.
             </Text>
           </View>
+        ) : isManualSearchLoading ? (
+          <View
+            style={styles.manualLoadingScreen}
+            accessibilityRole="progressbar"
+            accessibilityLabel="Recherche manuelle en cours"
+            accessibilityState={{ busy: true }}
+          >
+            <View style={styles.manualLoadingIconLarge}>
+              <IconSymbol name="magnifyingglass" size={42} color="#0a7ea5" />
+            </View>
+            <View style={styles.loadingTitleRow}>
+              <Text style={styles.manualLoadingTitle}>Recherche en cours…</Text>
+              <ActivityIndicator size="small" color="#0a7ea5" />
+            </View>
+            <Text style={styles.manualLoadingDescription}>
+              {searchLoadingDescription}
+            </Text>
+            <Text style={styles.manualLoadingHint}>
+              Nous vérifions les produits et leurs informations E‑Phy.
+            </Text>
+          </View>
         ) : (
           <>
-            {isSearching && searchType !== "culture" && (
-              <View
-                style={styles.manualLoadingBanner}
-                accessibilityRole="progressbar"
-                accessibilityLabel="Recherche manuelle en cours"
-                accessibilityState={{ busy: true }}
-              >
-                <View style={styles.manualLoadingIcon}>
-                  <IconSymbol name="magnifyingglass" size={25} color="#0a7ea5" />
-                </View>
-                <View style={styles.manualLoadingTextBlock}>
-                  <View style={styles.loadingTitleRow}>
-                    <Text style={styles.loadingText}>Recherche en cours…</Text>
-                    <ActivityIndicator size="small" color="#0a7ea5" />
-                  </View>
-                  <Text style={styles.loadingDescription} numberOfLines={2}>
-                    {searchLoadingDescription}
-                  </Text>
-                </View>
-              </View>
-            )}
             {/* Bouton Nouvelle recherche */}
             {hasSearched && (
               <Pressable
@@ -860,7 +1080,11 @@ export default function SearchScreen() {
                   setCultureQuery("");
                   setResults([]);
                   setHasSearched(false);
-                  setFilterHomologues(true);
+                  setShowHistoricalResults(false);
+                  setShowCultureStockUsable(false);
+                  setCultureRegulatoryResult(null);
+                  completedCultureSearch.current = null;
+                  ++cultureSearchRequestId.current;
                   setSelectedTypeFilter("Tous");
                   setShowCultureSuggestions(false);
                 }}
@@ -968,7 +1192,7 @@ export default function SearchScreen() {
                       </View>
                       <View style={styles.searchMethodHeaderText}>
                         <Text style={styles.searchMethodTitle}>
-                          Par matière active
+                          Par matière active <Text style={styles.premiumTag}>PREMIUM</Text>
                         </Text>
                         <Text style={styles.searchMethodDescription}>
                           Identifiez tous les produits contenant une substance
@@ -1022,7 +1246,7 @@ export default function SearchScreen() {
                       </View>
                       <View style={styles.searchMethodHeaderText}>
                         <Text style={styles.searchMethodTitle}>
-                          Par culture
+                          Par culture <Text style={styles.premiumTag}>PREMIUM</Text>
                         </Text>
                         <Text style={styles.searchMethodDescription}>
                           Consultez les produits autorisés pour une culture et
@@ -1149,7 +1373,7 @@ export default function SearchScreen() {
                       </View>
                       <View style={styles.searchMethodHeaderText}>
                         <Text style={styles.searchMethodTitle}>
-                          Par photo d’étiquette
+                          Par photo d’étiquette <Text style={styles.premiumTag}>PREMIUM</Text>
                         </Text>
                         <Text style={styles.searchMethodDescription}>
                           Photographiez l’étiquette d’un bidon pour identifier
@@ -1186,7 +1410,7 @@ export default function SearchScreen() {
               {!isSearching && hasSearched && searchType === "culture" && (
                 <View ref={filtersRef} style={{ marginBottom: 12 }}>
                   <Text style={styles.cultureResultTitle}>
-                    Produits autorisés sur :{" "}
+                    Usages sur :{" "}
                     <Text style={{ color: "#0a7ea5" }}>{cultureQuery}</Text>
                   </Text>
                   {/* Filtre par type (Herbicide, Fongicide...) */}
@@ -1280,33 +1504,60 @@ export default function SearchScreen() {
               {/* Aucun résultat */}
               {!isSearching &&
                 hasSearched &&
-                (searchType === "culture"
-                  ? uniqueCibleFilteredResults.length === 0
-                  : displayedManualResults.length === 0) &&
+                displayedResultCount === 0 &&
                 emergencyResults.length === 0 && (
                   <View style={styles.emptyContainer}>
                     <Text style={styles.emptyText}>
                       {searchType === "culture"
-                        ? `Aucun produit autorisé trouvé sur "${cultureQuery}"${selectedTypeFilter !== "Tous" ? ` pour le type "${selectedTypeFilter}"` : ""}`
-                        : `Aucun produit trouvé pour "${searchType === "substance" ? substanceQuery : query}"`}
+                        ? `Aucun usage autorisé ni stock encore utilisable trouvé sur "${cultureQuery}"${selectedTypeFilter !== "Tous" ? ` pour le type "${selectedTypeFilter}"` : ""}${selectedCible ? ` · ${selectedCible}` : ""}`
+                        : `Aucun usage autorisé ni stock encore utilisable trouvé pour "${searchType === "substance" ? substanceQuery : query}"`}
                     </Text>
                   </View>
                 )}
 
               {!isSearching &&
                 hasSearched &&
-                retiredFallbackActive &&
-                displayedManualResults.length > 0 && (
+                cultureStockFallback && (
                   <View style={styles.retiredFallbackNotice}>
                     <Text style={styles.retiredFallbackTitle}>
-                      Aucun produit homologué trouvé
+                      Aucun usage autorisé trouvé
                     </Text>
                     <Text style={styles.retiredFallbackText}>
-                      Les produits retirés ou non homologués correspondants sont
-                      affichés ci-dessous à titre informatif.
+                      Pour cette culture et cette cible, les stocks encore utilisables
+                      sont affichés automatiquement lorsqu’un délai officiel le permet.
+                      Le retrait de l’AMM reste inchangé ; vérifier chaque usage avant emploi.
                     </Text>
                   </View>
                 )}
+
+              {!isSearching && hasSearched && (
+                <View style={styles.regulatoryControls}>
+                  {searchType === "culture" && !showStockUsableSection && sortedRegulatorySections.stockUsable.length > 0 && (
+                    <Pressable
+                      style={({ pressed }) => [styles.showMoreButton, pressed && { opacity: 0.8 }]}
+                      accessibilityRole="button"
+                      accessibilityLabel="Voir les stocks encore utilisables"
+                      onPress={() => setShowCultureStockUsable(true)}
+                    >
+                      <Text style={styles.showMoreButtonText}>
+                        Voir les stocks encore utilisables ({sortedRegulatorySections.stockUsable.length})
+                      </Text>
+                    </Pressable>
+                  )}
+                  {sortedRegulatorySections.historical.length > 0 && (
+                    <Pressable
+                      style={({ pressed }) => [styles.historicalButton, pressed && { opacity: 0.8 }]}
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: showHistoricalResults }}
+                      onPress={() => setShowHistoricalResults((shown) => !shown)}
+                    >
+                      <Text style={styles.historicalButtonText}>
+                        {showHistoricalResults ? "Masquer l’historique" : "Voir l’historique des usages retirés"} ({sortedRegulatorySections.historical.length})
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
+              )}
 
               {/* Les dérogations temporaires sont prioritaires : elles peuvent répondre à un besoin urgent. */}
               {!isSearching && hasSearched && emergencyResults.length > 0 && (
@@ -1392,97 +1643,59 @@ export default function SearchScreen() {
               )}
 
               {/* Résultats */}
-              {!isSearching && displayedManualResults.length > 0 && (
+              {!isSearching && hasSearched && displayedResultCount > 0 && (
                 <View ref={resultsRef} style={{ marginTop: 16 }}>
                   <Text style={styles.helpHint}>
                     ℹ️ Cliquez sur un produit pour plus de détails (Usages,
                     matière active…)
                   </Text>
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      marginBottom: 8,
-                    }}
-                  >
-                    <Text style={styles.resultsCount}>{resultsTitle}</Text>
-                    {/* Bouton filtre Homologués — uniquement pour recherche nom/substance */}
-                    {searchType !== "culture" && (
-                      <Pressable
-                        style={({ pressed }) => ({
-                          backgroundColor: filterHomologues
-                            ? "#2E7D32"
-                            : "#FFFFFF",
-                          borderRadius: 20,
-                          paddingHorizontal: 12,
-                          paddingVertical: 6,
-                          flexDirection: "row" as const,
-                          alignItems: "center" as const,
-                          gap: 5,
-                          opacity: pressed ? 0.8 : 1,
-                          borderWidth: 1.5,
-                          borderColor: "#2E7D32",
-                        })}
-                        onPress={() => {
-                          setRetiredFallbackActive(false);
-                          setFilterHomologues((f) => !f);
-                        }}
-                      >
-                        <IconSymbol
-                          name={
-                            filterHomologues
-                              ? "checkmark.circle.fill"
-                              : "circle"
-                          }
-                          size={16}
-                          color={filterHomologues ? "#FFFFFF" : "#2E7D32"}
-                        />
-                        <Text
-                          style={{
-                            fontSize: 12,
-                            fontWeight: "600",
-                            color: filterHomologues ? "#FFFFFF" : "#2E7D32",
-                          }}
-                        >
-                          {filterHomologues ? "Homologués ✓" : "Homologués"}
-                        </Text>
-                      </Pressable>
-                    )}
-                  </View>
-                  {(searchType === "culture"
-                    ? visibleCultureResults
-                    : displayedManualResults
-                  ).map((item, index) => (
-                    <View key={`${item.amm}-${item.nom}-${index}`}>
-                      {renderProduct({ item })}
+                  <Text style={styles.resultsCount}>{resultsTitle}</Text>
+                  {searchType === "substance" ? alphabeticalSubstanceResults.map(({ item, section }) => (
+                    <View key={JSON.stringify([item.amm, item.matchedName || item.nom])}>
+                      {renderProduct({ item, section })}
                     </View>
-                  ))}
-                  {searchType === "culture" &&
-                    uniqueCibleFilteredResults.length >
-                      visibleCultureResults.length && (
-                      <Pressable
-                        style={({ pressed }) => [
-                          styles.showMoreButton,
-                          pressed && { opacity: 0.8 },
-                        ]}
-                        onPress={() =>
-                          setVisibleCultureResultCount(
-                            (count) => count + CULTURE_RESULT_PAGE_SIZE,
-                          )
-                        }
-                      >
-                        <Text style={styles.showMoreButtonText}>
-                          Afficher les{" "}
-                          {Math.min(
-                            CULTURE_RESULT_PAGE_SIZE,
-                            uniqueCibleFilteredResults.length -
-                              visibleCultureResults.length,
-                          )}{" "}
-                          produits suivants
+                  )) : displayedSections.map((section) => {
+                    if (section.products.length === 0) return null;
+                    const visibleProducts = searchType === "culture"
+                      ? section.products.slice(0, visibleCultureResultCount) : section.products;
+                    return (
+                      <View key={section.key} style={styles.regulatorySection}>
+                        <Text style={[
+                          styles.regulatorySectionTitle,
+                          section.key === "stockUsable" && styles.regulatorySectionTitleStock,
+                          section.key === "historical" && styles.regulatorySectionTitleHistorical,
+                        ]}>
+                          {section.title} ({section.products.length})
                         </Text>
-                      </Pressable>
-                    )}
+                        {section.key === "stockUsable" && (
+                          <Text style={styles.regulatorySectionHint}>
+                            Usages retirés avec un délai d’utilisation encore ouvert. Cela n’autorise ni tous les usages ni l’achat au-delà du délai de distribution.
+                          </Text>
+                        )}
+                        {section.key === "historical" && (
+                          <Text style={styles.regulatorySectionHint}>
+                            Historique informatif : aucune utilisation ne peut être déduite d’un délai expiré, absent ou incohérent.
+                          </Text>
+                        )}
+                        {visibleProducts.map((item, index) => (
+                          <View key={`${section.key}-${item.amm}-${item.nom}-${index}`}>
+                            {renderProduct({ item, section: section.key })}
+                          </View>
+                        ))}
+                        {searchType === "culture" && section.products.length > visibleProducts.length && (
+                          <Pressable
+                            style={({ pressed }) => [styles.showMoreButton, pressed && { opacity: 0.8 }]}
+                            onPress={() => setVisibleCultureResultCount((count) => count + CULTURE_RESULT_PAGE_SIZE)}
+                            accessibilityRole="button"
+                          >
+                            <Text style={styles.showMoreButtonText}>
+                              Afficher les {Math.min(CULTURE_RESULT_PAGE_SIZE, section.products.length - visibleProducts.length)} produits suivants
+                            </Text>
+                          </Pressable>
+                        )}
+                      </View>
+                    );
+                  })}
                 </View>
               )}
 
@@ -1600,6 +1813,12 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     fontWeight: "700",
     color: "#1A1A1A",
+  },
+  premiumTag: {
+    fontSize: 10,
+    lineHeight: 16,
+    fontWeight: "800",
+    color: "#B45309",
   },
   searchMethodDescription: {
     marginTop: 3,
@@ -1778,6 +1997,39 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  manualLoadingScreen: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 24,
+    backgroundColor: "#FFFFFF",
+    gap: 16,
+  },
+  manualLoadingIconLarge: {
+    width: 92,
+    height: 92,
+    borderRadius: 46,
+    backgroundColor: "#E4F5F9",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
+  manualLoadingTitle: {
+    fontSize: 24,
+    fontWeight: "700",
+    color: "#1A1A1A",
+    textAlign: "center",
+  },
+  manualLoadingDescription: {
+    fontSize: 15,
+    color: "#164E63",
+    textAlign: "center",
+  },
+  manualLoadingHint: {
+    fontSize: 13,
+    color: "#687076",
+    textAlign: "center",
+  },
   loadingText: {
     fontSize: 16,
     fontWeight: "700",
@@ -1877,6 +2129,68 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
     color: "#7C2D12",
+  },
+  regulatoryControls: {
+    marginTop: 12,
+    gap: 8,
+  },
+  historicalButton: {
+    borderWidth: 1,
+    borderColor: "#94A3B8",
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    backgroundColor: "#FFFFFF",
+  },
+  historicalButtonText: {
+    fontSize: 13,
+    lineHeight: 19,
+    fontWeight: "600",
+    color: "#475569",
+    textAlign: "center",
+  },
+  regulatorySection: {
+    marginBottom: 18,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: "#CBD5E1",
+  },
+  regulatorySectionTitle: {
+    fontSize: 17,
+    lineHeight: 23,
+    fontWeight: "700",
+    color: "#166534",
+    marginBottom: 10,
+  },
+  regulatorySectionTitleStock: { color: "#9A3412" },
+  regulatorySectionTitleHistorical: { color: "#475569" },
+  regulatorySectionHint: {
+    color: "#475569",
+    fontSize: 12,
+    lineHeight: 18,
+    marginBottom: 12,
+  },
+  resultSourceState: {
+    fontSize: 12,
+    lineHeight: 18,
+    color: "#687076",
+    marginTop: 8,
+  },
+  regulatoryBanner: {
+    marginTop: 8,
+    borderRadius: 8,
+    padding: 10,
+    backgroundColor: "#FFF7ED",
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 6,
+  },
+  regulatoryBannerText: {
+    fontSize: 12,
+    lineHeight: 18,
+    fontWeight: "600",
+    color: "#92400E",
+    flex: 1,
   },
   helpHint: {
     fontSize: 12,

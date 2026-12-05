@@ -64,14 +64,14 @@ beforeEach(() => {
 
 describe("store", () => {
   describe("FREE_SEARCH_LIMIT", () => {
-    it("should be 20", () => {
-      expect(FREE_SEARCH_LIMIT).toBe(20);
+    it("should be 50 monthly searches", () => {
+      expect(FREE_SEARCH_LIMIT).toBe(50);
     });
   });
 
   describe("FREE_STOCK_LIMIT", () => {
-    it("should be 20", () => {
-      expect(FREE_STOCK_LIMIT).toBe(20);
+    it("should be 50 products", () => {
+      expect(FREE_STOCK_LIMIT).toBe(50);
     });
   });
 

@@ -118,6 +118,8 @@ export async function syncDevice(
   const db = await getDb();
   if (!db) return null;
   try {
+    const now = new Date();
+    const currentPeriod = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
     if (!allowDowngrade && !isPremium) {
       // Mode démarrage : ne pas écraser isPremium:true par false.
       // On met uniquement à jour lastSeen, et isPremium seulement si on passe à true.
@@ -135,12 +137,20 @@ export async function syncDevice(
     }
     await db
       .insert(devices)
-      .values({ deviceId, isPremium, searchCount: 0 })
+      .values({ deviceId, isPremium, searchCount: 0, searchPeriod: currentPeriod })
       .onConflictDoUpdate({
         target: devices.deviceId,
         set: { isPremium, lastSeen: new Date() },
       });
     const result = await db.select().from(devices).where(eq(devices.deviceId, deviceId)).limit(1);
+    if (result.length > 0 && result[0].searchPeriod !== currentPeriod) {
+      await db
+        .update(devices)
+        .set({ searchCount: 0, searchPeriod: currentPeriod, lastSeen: new Date() })
+        .where(eq(devices.deviceId, deviceId));
+      result[0].searchCount = 0;
+      result[0].searchPeriod = currentPeriod;
+    }
     return result.length > 0 ? result[0] : null;
   } catch (error) {
     console.error("[Database] syncDevice error:", error);
@@ -164,16 +174,27 @@ export async function incrementDeviceSearch(
   const increment = Number.isFinite(amount) ? Math.max(1, Math.floor(amount)) : 1;
 
   try {
+    const now = new Date();
+    const currentPeriod = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
     const result = await db.select().from(devices).where(eq(devices.deviceId, deviceId)).limit(1);
 
     if (result.length === 0) {
       // Appareil inconnu : créer et autoriser
       if (increment > limit) return { allowed: false, searchCount: 0 };
-      await db.insert(devices).values({ deviceId, searchCount: increment, isPremium: false });
+      await db.insert(devices).values({ deviceId, searchCount: increment, isPremium: false, searchPeriod: currentPeriod });
       return { allowed: true, searchCount: increment };
     }
 
     const device = result[0];
+
+    if (device.searchPeriod !== currentPeriod) {
+      await db
+        .update(devices)
+        .set({ searchCount: 0, searchPeriod: currentPeriod, lastSeen: new Date() })
+        .where(eq(devices.deviceId, deviceId));
+      device.searchCount = 0;
+      device.searchPeriod = currentPeriod;
+    }
 
     // Si Premium côté serveur, toujours autorisé
     if (device.isPremium) {

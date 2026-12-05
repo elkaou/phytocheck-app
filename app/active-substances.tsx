@@ -25,6 +25,49 @@ import {
 import { useData } from "@/lib/data-context";
 import { formatStockQuantity } from "@/lib/quantity";
 
+import type { ProductUsage } from "@/lib/data-context";
+import { getUsageAmm, getUsagesForProduct } from "@/lib/product-usages";
+import {
+  getUpcomingUsageDeadlineWarning,
+  getUsageRegulatoryStatus,
+  isUsageStockUsable,
+} from "@/lib/usage-regulatory";
+import { useRegulatoryDate } from "@/lib/use-regulatory-date";
+
+const displayedNameCollator = new Intl.Collator("fr", { sensitivity: "base" });
+
+type CompositionRegulatoryMetadata = {
+  group: "authorized" | "stockUsable" | null;
+  warning?: { date: string; label: string };
+};
+
+/** Une vérification par AMM, sans fusionner les cartes de noms commerciaux. */
+export function getActiveSubstanceRegulatoryMetadata(
+  results: readonly ClassifiedProduct[],
+  usages: Record<string, ProductUsage[]>,
+  today: string,
+): Map<string, CompositionRegulatoryMetadata> {
+  const metadata = new Map<string, CompositionRegulatoryMetadata>();
+  for (const product of results) {
+    if (metadata.has(product.amm)) continue;
+    const rows = getUsagesForProduct(product, usages);
+    const usageAmm = getUsageAmm(product);
+    // La référence peut provenir du secours embarqué d'un ancien cache PCP.
+    // Le moteur doit aussi la connaître pour refuser une grâce héritée.
+    const regulatoryProduct = usageAmm !== product.amm
+      ? { ...product, referenceAmm: usageAmm } : product;
+    const statuses = rows.map((row) => getUsageRegulatoryStatus(row, today, regulatoryProduct));
+    const group = statuses.some((status) => status === "authorized")
+      ? "authorized"
+      : statuses.some(isUsageStockUsable) ? "stockUsable" : null;
+    metadata.set(product.amm, {
+      group,
+      warning: group ? getUpcomingUsageDeadlineWarning(rows, today, regulatoryProduct) : undefined,
+    });
+  }
+  return metadata;
+}
+
 function normalizeStockName(value: string | undefined): string {
   return (value ?? "")
     .normalize("NFD")
@@ -65,7 +108,8 @@ export default function ActiveSubstancesScreen() {
     sourceName?: string | string[];
   }>();
   const { performSearch, isPremium, remainingSearches, stock } = useApp();
-  const { products, riskPhrases } = useData();
+  const { products, riskPhrases, usages } = useData();
+  const today = useRegulatoryDate();
   const countedSearch = useRef(false);
   const substances = useMemo(
     () => readSubstances(params.substances),
@@ -77,14 +121,41 @@ export default function ActiveSubstancesScreen() {
   const [isAllowed, setIsAllowed] = useState<boolean | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [results, setResults] = useState<ClassifiedProduct[]>([]);
+  const [visibleCount, setVisibleCount] = useState(20);
   const activeNames = useMemo(
     () => extractActiveSubstanceNames(substances.join(" | ")),
     [substances],
   );
 
+  // Le jour réglementaire et les usages n'invalident pas la recherche catalogue.
+  // Calcul paresseux dans le timer : le spinner reste affichable avant le scan.
+  const getExactMatches = useMemo(
+    () => {
+      let cached: ClassifiedProduct[] | undefined;
+      return () => cached ??= searchByExactSubstances(
+        activeNames, 10000, products, riskPhrases, { includeRetired: true },
+      );
+    },
+    [activeNames, products, riskPhrases],
+  );
+
   useEffect(() => {
     if (countedSearch.current) return;
     countedSearch.current = true;
+
+    if (!isPremium) {
+      setIsAllowed(false);
+      setIsLoading(false);
+      Alert.alert(
+        "Fonction Premium",
+        "La recherche par matière active est disponible avec l’offre Premium. La consultation de la composition et des usages de cette fiche reste gratuite.",
+        [
+          { text: "Fermer", style: "cancel" },
+          { text: "Voir Premium", onPress: () => router.push("/premium") },
+        ],
+      );
+      return;
+    }
 
     void performSearch().then((allowed) => {
       setIsAllowed(allowed);
@@ -92,7 +163,7 @@ export default function ActiveSubstancesScreen() {
         setIsLoading(false);
         Alert.alert(
           "Limite atteinte",
-          "Vous avez atteint la limite de 20 recherches gratuites. Passez à Premium pour des recherches illimitées.",
+          "Vous avez atteint la limite de 50 recherches gratuites ce mois-ci. Passez à Premium pour des recherches illimitées.",
           [
             { text: "Fermer", style: "cancel" },
             { text: "Voir Premium", onPress: () => router.push("/premium") },
@@ -100,24 +171,31 @@ export default function ActiveSubstancesScreen() {
         );
       }
     });
-  }, [performSearch, router]);
+  }, [performSearch, router, isPremium]);
 
   useEffect(() => {
-    if (isAllowed !== true || activeNames.length === 0) {
+    if (isAllowed !== true) {
       if (isAllowed !== null) setIsLoading(false);
       return;
     }
 
     setIsLoading(true);
     const timer = setTimeout(() => {
-      setResults(
-        searchByExactSubstances(activeNames, 10000, products, riskPhrases),
-      );
+      setResults(getExactMatches());
       setIsLoading(false);
     }, 0);
 
     return () => clearTimeout(timer);
-  }, [activeNames, isAllowed, products, riskPhrases]);
+  }, [getExactMatches, isAllowed]);
+
+  const regulatoryMetadataByAmm = useMemo(
+    () => getActiveSubstanceRegulatoryMetadata(results, usages, today),
+    [results, usages, today],
+  );
+
+  useEffect(() => {
+    setVisibleCount(20);
+  }, [results, usages, today]);
 
   const isActiveProductInStock = (product: ClassifiedProduct) =>
     stock.some((item) => {
@@ -134,14 +212,17 @@ export default function ActiveSubstancesScreen() {
       return stockDisplayName === resultDisplayName;
     });
 
-  const stockedResults = useMemo(
+  const sortedResults = useMemo(
     () =>
-      [...results].sort(
+      results.filter((product) => regulatoryMetadataByAmm.get(product.amm)?.group).sort(
         (left, right) =>
-          Number(isActiveProductInStock(right)) -
-          Number(isActiveProductInStock(left)),
+          displayedNameCollator.compare(left.matchedName || left.nom, right.matchedName || right.nom),
       ),
-    [results, stock],
+    [results, regulatoryMetadataByAmm],
+  );
+  const visibleResults = useMemo(
+    () => sortedResults.slice(0, visibleCount),
+    [sortedResults, visibleCount],
   );
 
   const openProduct = (product: ClassifiedProduct) => {
@@ -188,7 +269,7 @@ export default function ActiveSubstancesScreen() {
               </Text>
               {sourceName ? (
                 <Text style={styles.subtitle}>
-                  Sélection issues de la fiche « {sourceName} ».
+                  Sélection issue de la fiche « {sourceName} ».
                 </Text>
               ) : null}
             </View>
@@ -228,7 +309,7 @@ export default function ActiveSubstancesScreen() {
             >
               <ActivityIndicator size="large" color="#0A7EA5" />
               <Text style={styles.loadingText}>
-                Recherche des homologations en cours…
+                Recherche des compositions et usages en cours…
               </Text>
             </View>
           ) : isAllowed !== true ? (
@@ -238,24 +319,25 @@ export default function ActiveSubstancesScreen() {
                 Passez à Premium pour continuer vos recherches.
               </Text>
             </View>
-          ) : stockedResults.length === 0 ? (
+          ) : sortedResults.length === 0 ? (
             <View style={styles.emptyCard}>
               <Text style={styles.emptyTitle}>Aucun produit trouvé</Text>
               <Text style={styles.emptyText}>
-                Aucun produit homologué ne possède exactement cet ensemble de
-                matières actives.
+                Aucun produit de cette composition n’a d’usage autorisé ou de
+                stock encore utilisable à la date courante.
               </Text>
             </View>
           ) : (
             <View style={styles.resultsSection}>
               <Text style={styles.resultsTitle}>
-                {stockedResults.length} produit
-                {stockedResults.length > 1 ? "s" : ""} homologué
-                {stockedResults.length > 1 ? "s" : ""}
+                {sortedResults.length} produit
+                {sortedResults.length > 1 ? "s" : ""} avec usages autorisés ou
+                stocks encore utilisables
               </Text>
-              {stockedResults.map((product) => {
+              {visibleResults.map((product) => {
                 const inStock = isActiveProductInStock(product);
                 const nameType = getCommercialNameType(product.matchedName);
+                const warning = regulatoryMetadataByAmm.get(product.amm)?.warning;
                 const stockItem = stock.find(
                   (item) =>
                     item.amm === product.amm &&
@@ -278,6 +360,7 @@ export default function ActiveSubstancesScreen() {
                     onPress={() => openProduct(product)}
                     accessibilityRole="button"
                     accessibilityLabel={`${product.matchedName || product.nom}, nom ${nameType}${inStock ? ", déjà présent dans le stock" : ""}`}
+                    accessibilityHint={`Consulter la fiche et les usages${warning ? `. ${warning.label}` : ""}`}
                   >
                     <View style={styles.resultHeader}>
                       <View style={styles.resultNameContainer}>
@@ -342,6 +425,12 @@ export default function ActiveSubstancesScreen() {
                     <Text style={styles.resultHolder} numberOfLines={1}>
                       {product.titulaire}
                     </Text>
+                    <Text style={styles.resultSourceState}>
+                      État AMM (source) : {product.etat || "Non renseigné"}
+                    </Text>
+                    {warning ? (
+                      <Text style={styles.deadlineWarning}>{warning.label}</Text>
+                    ) : null}
                     <View style={styles.resultFooter}>
                       <Text style={styles.resultSubstances} numberOfLines={2}>
                         {product.substancesActives}
@@ -376,6 +465,16 @@ export default function ActiveSubstancesScreen() {
                   </Pressable>
                 );
               })}
+              {visibleCount < sortedResults.length ? (
+                <Pressable
+                  style={({ pressed }) => [styles.showMoreButton, pressed && { opacity: 0.72 }]}
+                  onPress={() => setVisibleCount((count) => count + 20)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Afficher les produits suivants"
+                >
+                  <Text style={styles.showMoreText}>Afficher suivants</Text>
+                </Pressable>
+              ) : null}
             </View>
           )}
         </ScrollView>
@@ -501,6 +600,10 @@ const styles = StyleSheet.create({
   },
   resultsSection: { gap: 12 },
   resultsTitle: { color: "#1E293B", fontSize: 17, fontWeight: "700" },
+  showMoreButton: {
+    backgroundColor: "#E0F2FE", borderRadius: 12, padding: 14, alignItems: "center",
+  },
+  showMoreText: { color: "#0369A1", fontSize: 14, fontWeight: "700" },
   resultCard: {
     backgroundColor: "#FFFFFF",
     borderRadius: 16,
@@ -558,6 +661,8 @@ const styles = StyleSheet.create({
   inStockLabelText: { color: "#166534", fontSize: 12, fontWeight: "700" },
   resultAMM: { marginTop: 9, color: "#64748B", fontSize: 13 },
   resultHolder: { marginTop: 4, color: "#475569", fontSize: 13 },
+  resultSourceState: { marginTop: 5, color: "#64748B", fontSize: 12 },
+  deadlineWarning: { marginTop: 8, color: "#92400E", fontSize: 12, lineHeight: 18, fontWeight: "600" },
   resultFooter: {
     flexDirection: "row",
     alignItems: "flex-start",

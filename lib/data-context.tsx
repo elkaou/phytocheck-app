@@ -14,22 +14,34 @@ import bundleProducts from "@/assets/data/products.json";
 import bundleRiskPhrases from "@/assets/data/risk-phrases.json";
 import bundleUsages from "@/assets/data/usages.json";
 import bundleEmergencyAuthorizations from "@/assets/data/emergency-authorizations.json";
+import bundleManifest from "@/assets/data/manifest.json";
 
 // Mis à jour automatiquement par le script E-Phy lors d'une actualisation de la base.
-const BUNDLE_MANIFEST = {
-  version: "1.0",
-  updated_at: "26/11/2026",
-  products_count: 17257,
-  risks_count: 2552,
-};
+const BUNDLE_MANIFEST: DataManifest = bundleManifest;
 
 // Instantané Article 53 inclus dans le build pour la consultation hors ligne.
 const BUNDLE_EMERGENCY_MANIFEST = {
-  updated_at: "26/11/2026",
+  updated_at: "2026-10-02T11:49:03Z",
 };
 
 export interface ProductUsage {
   usage?: string;
+  usage_id?: string;
+  usage_key?: string;
+  date_decision?: string | null;
+  date_retrait_usage?: string | null;
+  date_fin_distribution?: string | null;
+  date_fin_utilisation?: string | null;
+  regulatory_dates_known?: boolean;
+  source_url?: string;
+  source_decision?: string;
+  dar_bbch?: string;
+  stade_cultural_min_bbch?: string;
+  stade_cultural_max_bbch?: string;
+  znt_arthropodes?: string;
+  znt_plantes?: string;
+  mentions_autorisees?: string;
+  intervalle_min_appli?: string;
   culture: string;
   application?: string;
   cible?: string;

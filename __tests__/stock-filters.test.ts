@@ -111,7 +111,7 @@ describe("stock-filters", () => {
     ).toBe(false);
   });
 
-  it("retrouve BORAVI WG avec ses usages retirés sur crucifères oléagineuses", () => {
+  it("retrouve BORAVI WG avec ses usages retirés encore utilisables sur stock", () => {
     const boravi: Product = {
       ...product,
       amm: "2140040",
@@ -125,6 +125,10 @@ describe("stock-filters", () => {
           culture: "Crucifères oléagineuses",
           cible: "Coléoptères phytophages",
           etat: "Retrait",
+          date_retrait_usage: "2026-01-01",
+          date_fin_distribution: "2026-06-30",
+          date_fin_utilisation: "2026-12-31",
+          regulatory_dates_known: true,
         },
       ],
     };
@@ -146,6 +150,8 @@ describe("stock-filters", () => {
         new Map([[boravi.amm, boravi]]),
         boraviUsages,
         new Set(),
+        undefined,
+        "2026-12-02",
       ),
     ).toBe(true);
   });
@@ -335,5 +341,75 @@ describe("stock-filters", () => {
         vineyardUsages,
       ),
     ).toBe(false);
+  });
+
+  describe("délais réglementaires par usage", () => {
+    const today = "2026-12-02";
+    const withdrawnProduct = { ...product, etat: "RETIRE", dateRetrait: "2026-01-01" };
+    const stockUsage: ProductUsage = {
+      culture: "Fraisier",
+      etat: "Retrait",
+      date_retrait_usage: "2026-01-01",
+      date_fin_distribution: "2026-06-30",
+      date_fin_utilisation: today,
+      regulatory_dates_known: true,
+    };
+
+    function matchesUsage(usageRows: ProductUsage[], day = today, currentProduct = withdrawnProduct) {
+      return stockProductMatchesFilters(
+        { amm: currentProduct.amm, classification: "retire", fonctions: currentProduct.fonctions, product: currentProduct },
+        { ...EMPTY_STOCK_FILTERS, statuses: ["Retirés / PPNU"], cultures: ["Fraisier"] },
+        new Map([[currentProduct.amm, currentProduct]]),
+        { [currentProduct.referenceAmm ?? currentProduct.amm]: usageRows },
+        new Set(),
+        createStockCultureMatcher(["Fraisier"]),
+        day,
+      );
+    }
+
+    it("inclut un délai valide jusqu’au jour de fin inclus, sans changer la classification retirée", () => {
+      expect(matchesUsage([stockUsage])).toBe(true);
+      expect(matchesUsage([stockUsage], "2026-12-03")).toBe(false);
+      expect(withdrawnProduct.etat).toBe("RETIRE");
+    });
+
+    it.each([
+      { ...stockUsage, date_fin_utilisation: "2026-12-01" },
+      { ...stockUsage, date_fin_utilisation: undefined, regulatory_dates_known: undefined },
+      { ...stockUsage, date_fin_utilisation: null, regulatory_dates_known: true },
+      { ...stockUsage, date_fin_utilisation: "2026-02-30" },
+      { culture: "Fraisier", etat: "Autorisé" },
+    ] satisfies ProductUsage[])("ne donne pas de correspondance culturelle pour une ligne expirée, inconnue, sans délai ou contradictoire : %j", (usage) => {
+      expect(matchesUsage([usage])).toBe(false);
+    });
+
+    it("ne fait pas hériter les délais de référence à un permis PCP retiré", () => {
+      const pcp = { ...withdrawnProduct, amm: "9999998", referenceAmm: withdrawnProduct.amm };
+      expect(matchesUsage([stockUsage], today, pcp)).toBe(false);
+    });
+
+    it("n’étend pas Fraisier à un usage stock limité à une autre culture", () => {
+      expect(matchesUsage([{ ...stockUsage, culture: "Cultures légumières", condition: "Sauf fraisier." }])).toBe(false);
+      expect(matchesUsage([{ ...stockUsage, culture: "Vigne" }])).toBe(false);
+    });
+
+    it("ne retient pas les cultures de lignes expirées ou inconnues dans les options", () => {
+      expect(getAvailableStockCultures({
+        a: [stockUsage, { culture: "Vigne", etat: "Autorisé" }],
+        b: [{ ...stockUsage, culture: "Colza", date_fin_utilisation: "2026-12-01" }],
+        c: [{ culture: "Blé", etat: "Retrait" }],
+      }, today)).toEqual(["Fraisier", "Vigne"]);
+    });
+
+    it("ignore une ligne expirée lorsque les autres usages exploitables sont hors cultures de l’exploitation", () => {
+      const rows = {
+        [product.amm]: [
+          { ...stockUsage, date_fin_utilisation: "2026-12-01" },
+          { ...stockUsage, culture: "Vigne" },
+        ],
+      };
+      expect(isStockProductOutsideFarmCultures(withdrawnProduct, ["Fraisier"], rows, undefined, today)).toBe(true);
+      expect(isStockProductOutsideFarmCultures(withdrawnProduct, ["Vigne"], rows, undefined, today)).toBe(false);
+    });
   });
 });

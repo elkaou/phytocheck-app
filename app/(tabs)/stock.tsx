@@ -44,8 +44,11 @@ import {
 } from "@/lib/bee-restrictions";
 import {
   getUsagesForAmm,
+  getUsagesForProduct,
   isClosedShelterOnlyUsage,
 } from "@/lib/product-usages";
+import { formatRegulatoryDate, summarizeUsageRegulatoryStatus } from "@/lib/usage-regulatory";
+import { useRegulatoryDate } from "@/lib/use-regulatory-date";
 import { getStock, StockItem, FREE_STOCK_LIMIT } from "@/lib/store";
 import { stockItemMatchesSearch } from "@/lib/stock-search";
 import {
@@ -93,6 +96,7 @@ export default function StockScreen() {
   } = useData();
 
   const [filters, setFilters] = useState<StockFilters>(EMPTY_STOCK_FILTERS);
+  const today = useRegulatoryDate();
 
   const handleBeeBadgePress = useCallback((level: BeeWarningLevel) => {
     Alert.alert(
@@ -254,12 +258,12 @@ export default function StockScreen() {
                   withdrawalWarningState.acknowledgedWarningIds,
                 );
               const showWithdrawalWarning = () => {
-                if (isActive && upcomingWithdrawalWarnings.length > 0) {
+                if (isActive && isPremium && upcomingWithdrawalWarnings.length > 0) {
                   setWithdrawalWarnings(upcomingWithdrawalWarnings);
                 }
               };
 
-              if (changes.length > 0 || emergencyChanges.length > 0) {
+              if (isPremium && (changes.length > 0 || emergencyChanges.length > 0)) {
                 showRegulatoryAlert(
                   changes,
                   emergencyChanges,
@@ -293,6 +297,7 @@ export default function StockScreen() {
       emergencyAuthorizations,
       emergencyAuthorizationsUpdateDate,
       showRegulatoryAlert,
+      isPremium,
     ]),
   );
 
@@ -366,6 +371,33 @@ export default function StockScreen() {
     [products],
   );
 
+  // Un résumé par AMM et par date, jamais de parcours du catalogue dans une carte.
+  // Il informe sur certaines lignes et ne modifie pas la classification globale.
+  const usageStockNoticesByAmm = useMemo(() => {
+    const notices = new Map<string, string>();
+    const processed = new Set<string>();
+    for (const item of stock) {
+      if (processed.has(item.amm)) continue;
+      processed.add(item.amm);
+      const product = productsByAmm.get(item.amm);
+      const regulatoryProduct = item.classification === "retire"
+        ? { ...(product ?? item), etat: "RETIRE", dateRetrait: product?.dateRetrait ?? "" }
+        : product ?? { amm: item.amm, etat: item.etat, dateRetrait: "" };
+      const rows = product ? getUsagesForProduct(product, usages) : getUsagesForAmm(item.amm, usages);
+      const summary = summarizeUsageRegulatoryStatus(rows, today, regulatoryProduct);
+      if (summary.stockUsableCount > 0 && summary.latestStockUseDate) {
+        notices.set(item.amm, `Certains usages sur stock jusqu’au ${formatRegulatoryDate(summary.latestStockUseDate)} — consulter les usages`);
+      } else if (summary.expiredCount > 0) {
+        notices.set(item.amm, "Certains usages retirés : délai d’utilisation expiré — consulter les usages");
+      } else if (summary.unknownCount > 0 || (item.classification === "retire" && rows.length === 0)) {
+        notices.set(item.amm, "Délai non disponible — vérifier la décision ANSES");
+      } else if (summary.noGraceCount > 0) {
+        notices.set(item.amm, "Certains usages retirés sans délai d’utilisation renseigné — vérifier la décision ANSES");
+      }
+    }
+    return notices;
+  }, [stock, productsByAmm, usages, today]);
+
   const stockWithdrawalReminders = useMemo(() => {
     return new Map(
       getUpcomingStockWithdrawalWarnings(stock, products).map((warning) => [
@@ -413,6 +445,7 @@ export default function StockScreen() {
           usages,
           withdrawalAmms,
           cultureMatcher,
+          today,
         ) &&
         stockItemMatchesSearch(
           item,
@@ -434,6 +467,7 @@ export default function StockScreen() {
     usages,
     withdrawalAmms,
     stockSearchQuery,
+    today,
   ]);
 
   // Ce calcul parcourt les usages E-Phy et reconstruit les alias culturels.
@@ -445,17 +479,18 @@ export default function StockScreen() {
     filteredStock.forEach((item) => {
       if (
         isStockProductOutsideFarmCultures(
-          item.amm,
+          productsByAmm.get(item.amm) ?? item.amm,
           farmCultures,
           usages,
           farmCultureMatcher,
+          today,
         )
       ) {
         result.add(item.amm);
       }
     });
     return result;
-  }, [filteredStock, farmCultures, usages, farmCultureMatcher]);
+  }, [filteredStock, farmCultures, usages, farmCultureMatcher, productsByAmm, today]);
 
   const stockEmergencyReminders = useMemo(() => {
     const reminders = new Map<
@@ -503,6 +538,21 @@ export default function StockScreen() {
       return !isOpen;
     });
   }, []);
+
+  const handleMultipleStockAdd = useCallback(() => {
+    if (!isPremium) {
+      Alert.alert(
+        "Fonction Premium",
+        "L’ajout multiple des produits par photo est disponible avec l’offre Premium.",
+        [
+          { text: "Plus tard", style: "cancel" },
+          { text: "Voir Premium", onPress: () => router.push("/premium") },
+        ],
+      );
+      return;
+    }
+    router.push("/inventory-scan" as any);
+  }, [isPremium, router]);
 
   const handleFiltersChange = useCallback(
     (nextFilters: StockFilters) => {
@@ -765,11 +815,7 @@ export default function StockScreen() {
                           autorisation_urgence: "badge-emergency",
                         }[item.classification] ?? "badge-homologue";
                       const outsideFarmCultures =
-                        isStockProductOutsideFarmCultures(
-                          item.amm,
-                          farmCultures,
-                          usages,
-                        );
+                        outsideFarmCultureAmms.has(item.amm);
                       const classificationLabel = getClassificationLabel(
                         item.classification as ProductClassification,
                         item.fonctions,
@@ -837,7 +883,7 @@ export default function StockScreen() {
         "Une erreur est survenue lors de l'export du PDF. Veuillez réessayer.",
       );
     }
-  }, [filteredStock, farmCultures, usages]);
+  }, [filteredStock, outsideFarmCultureAmms]);
 
   const handleExportExcel = useCallback(async () => {
     try {
@@ -909,6 +955,7 @@ export default function StockScreen() {
     ({ item }: { item: StockItem }) => {
       const emergencyReminder = stockEmergencyReminders.get(item.amm);
       const withdrawalReminder = stockWithdrawalReminders.get(item.amm);
+      const usageStockNotice = usageStockNoticesByAmm.get(item.amm);
       const outsideFarmCultures = outsideFarmCultureAmms.has(item.amm);
       const beeWarningLevel = beeWarningsByAmm.get(item.amm);
       const hasClosedShelterOnlyUsage = closedShelterOnlyAmms.has(item.amm);
@@ -989,6 +1036,17 @@ export default function StockScreen() {
                   )}
                 </Text>
               </View>
+              {usageStockNotice ? (
+                <Pressable
+                  style={({ pressed }) => [styles.stockUsageNotice, pressed && { opacity: 0.65 }]}
+                  onPress={() => handleOpenProduct(item)}
+                  accessibilityRole="button"
+                  accessibilityLabel={usageStockNotice}
+                  accessibilityHint="Ouvre la fiche pour consulter les usages et leurs délais individuels"
+                >
+                  <Text style={styles.stockUsageNoticeText}>{usageStockNotice}</Text>
+                </Pressable>
+              ) : null}
               {withdrawalReminder ? (
                 <View style={styles.stockWithdrawalReminder}>
                   <MaterialIcons
@@ -1064,15 +1122,16 @@ export default function StockScreen() {
       );
     },
     [
-      farmCultures,
       handleEditQuantity,
       handleOpenProduct,
       handleRemove,
       stockEmergencyReminders,
       stockWithdrawalReminders,
+      usageStockNoticesByAmm,
       outsideFarmCultureAmms,
       beeWarningsByAmm,
       closedShelterOnlyAmms,
+      handleBeeBadgePress,
     ],
   );
 
@@ -1092,12 +1151,14 @@ export default function StockScreen() {
           <Pressable
             style={({ pressed }) => [
               styles.inventoryScanButton,
+              !isPremium && styles.inventoryScanButtonLocked,
               pressed && { opacity: 0.72 },
             ]}
-            onPress={() => router.push("/inventory-scan" as any)}
+            onPress={handleMultipleStockAdd}
             accessibilityRole="button"
-            accessibilityLabel="Ajout multiple au stock"
+            accessibilityLabel={isPremium ? "Ajout multiple au stock" : "Ajout multiple au stock, fonctionnalité Premium"}
             accessibilityHint="Photographie plusieurs bidons pour les ajouter au stock"
+            accessibilityState={{ disabled: !isPremium }}
           >
             <MaterialIcons name="add-a-photo" size={22} color="#1D4ED8" />
           </Pressable>
@@ -1200,6 +1261,7 @@ export default function StockScreen() {
             farmCultures={farmCultures}
             onChange={handleFiltersChange}
             onReset={resetFilters}
+            isPremium={isPremium}
           />
         </View>
 
@@ -1293,6 +1355,10 @@ const styles = StyleSheet.create({
     backgroundColor: "#DBEAFE",
     alignItems: "center",
     justifyContent: "center",
+  },
+  inventoryScanButtonLocked: {
+    opacity: 0.62,
+    backgroundColor: "#E2E8F0",
   },
   stockSearchField: {
     minHeight: 48,
@@ -1455,6 +1521,17 @@ const styles = StyleSheet.create({
     fontSize: 17,
     lineHeight: 20,
   },
+  stockUsageNotice: {
+    marginTop: 8,
+    backgroundColor: "#FFF7ED",
+    borderColor: "#FED7AA",
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 7,
+    alignSelf: "stretch",
+  },
+  stockUsageNoticeText: { fontSize: 12, lineHeight: 18, color: "#9A3412" },
   stockCultureWarning: {
     alignSelf: "stretch",
     flexDirection: "row",

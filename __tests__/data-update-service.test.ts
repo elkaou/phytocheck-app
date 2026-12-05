@@ -1,163 +1,212 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import bundleManifest from "@/assets/data/manifest.json";
 
-// vi.mock est remonté avant les imports : les données partagées doivent donc l’être aussi.
 const mocks = vi.hoisted(() => {
   const fileBase = "file:///mock/";
-  const mockStorage: Record<string, string> = {};
-  const mockFiles: Record<string, string> = {};
-  const mockDownloadAsync = vi.fn(async (url: string, destination: string) => {
-    if (url.includes("products.json")) {
-      mockFiles[destination] = JSON.stringify([{ amm: "123" }]);
-    } else if (url.includes("risk-phrases.json")) {
-      mockFiles[destination] = JSON.stringify({ "123": [{ code: "H300" }] });
-    } else if (url.includes("usages.json")) {
-      mockFiles[destination] = JSON.stringify({});
-    } else if (url.includes("emergency-authorizations.json")) {
-      mockFiles[destination] = JSON.stringify([]);
-    }
-    return { uri: destination, status: 200 };
+  const storage: Record<string, string> = {};
+  const files: Record<string, string> = {};
+  const payloads: Record<string, unknown> = {};
+  const statuses: Record<string, number> = {};
+  const setItem = vi.fn(async (key: string, value: string) => { storage[key] = value; });
+  const download = vi.fn(async (url: string, destination: string) => {
+    const file = new URL(url).pathname.split("/").pop()!;
+    files[destination] = typeof payloads[file] === "string" ? payloads[file] as string : JSON.stringify(payloads[file]);
+    return { uri: destination, status: statuses[file] ?? 200 };
   });
-  return { fileBase, mockStorage, mockFiles, mockDownloadAsync };
+  return { fileBase, storage, files, payloads, statuses, setItem, download };
 });
-
-const { fileBase: FILE_BASE, mockStorage, mockFiles, mockDownloadAsync } = mocks;
-const PRODUCTS_PATH = `${FILE_BASE}phytocheck_products.json`;
-const RISK_PHRASES_PATH = `${FILE_BASE}phytocheck_risk_phrases.json`;
-const USAGES_PATH = `${FILE_BASE}phytocheck_usages.json`;
+const { fileBase: FILE_BASE, storage, files, payloads, statuses, setItem, download } = mocks;
+const VERSION = "@phytocheck/remote_version";
+const POINTER = "@phytocheck/active_ephy_snapshot";
+const LAST = "@phytocheck/last_remote_update";
+const LEGACY_PRODUCTS = `${FILE_BASE}phytocheck_products.json`;
+const LEGACY_RISKS = `${FILE_BASE}phytocheck_risk_phrases.json`;
+const LEGACY_USAGES = `${FILE_BASE}phytocheck_usages.json`;
 
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: {
-    getItem: vi.fn((key: string) => Promise.resolve(mocks.mockStorage[key] ?? null)),
-    setItem: vi.fn((key: string, value: string) => {
-      mocks.mockStorage[key] = value;
-      return Promise.resolve();
-    }),
-    removeItem: vi.fn((key: string) => {
-      delete mocks.mockStorage[key];
-      return Promise.resolve();
-    }),
+    getItem: vi.fn(async (key: string) => mocks.storage[key] ?? null),
+    setItem: mocks.setItem,
+    removeItem: vi.fn(async (key: string) => { delete mocks.storage[key]; }),
   },
 }));
-
 vi.mock("expo-file-system/legacy", () => ({
   documentDirectory: mocks.fileBase,
   EncodingType: { UTF8: "utf8" },
-  getInfoAsync: vi.fn((path: string) => Promise.resolve({ exists: path in mocks.mockFiles })),
-  readAsStringAsync: vi.fn((path: string) => Promise.resolve(mocks.mockFiles[path] ?? "")),
-  downloadAsync: mocks.mockDownloadAsync,
-  moveAsync: vi.fn(({ from, to }: { from: string; to: string }) => {
-    mocks.mockFiles[to] = mocks.mockFiles[from];
-    delete mocks.mockFiles[from];
-    return Promise.resolve();
+  getInfoAsync: vi.fn(async (path: string) => ({
+    exists: path in mocks.files,
+    md5: path in mocks.files ? createHash("md5").update(mocks.files[path]).digest("hex") : undefined,
+  })),
+  readAsStringAsync: vi.fn(async (path: string) => mocks.files[path] ?? ""),
+  writeAsStringAsync: vi.fn(async (path: string, content: string) => { mocks.files[path] = content; }),
+  makeDirectoryAsync: vi.fn(async () => undefined),
+  downloadAsync: mocks.download,
+  moveAsync: vi.fn(async ({ from, to }: { from: string; to: string }) => {
+    mocks.files[to] = mocks.files[from]; delete mocks.files[from];
   }),
-  deleteAsync: vi.fn((path: string) => {
-    delete mocks.mockFiles[path];
-    return Promise.resolve();
+  deleteAsync: vi.fn(async (path: string) => {
+    Object.keys(mocks.files).filter((key) => key === path || key.startsWith(path)).forEach((key) => delete mocks.files[key]);
   }),
 }));
-
-vi.mock("react-native", () => ({
-  Platform: { OS: "ios" },
-}));
-
+vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
 const mockFetch = vi.fn();
 global.fetch = mockFetch;
 
-import {
-  checkAndUpdateInBackground,
-  clearDataCache,
-  loadCachedData,
-} from "@/lib/data-update-service";
+import { checkAndUpdateInBackground, clearDataCache, loadCachedData, type DataManifest } from "@/lib/data-update-service";
 
-function waitForBackgroundUpdate(bundleDate = "25/03/2026"): Promise<boolean> {
-  return new Promise((resolve) => {
-    checkAndUpdateInBackground(() => resolve(true), bundleDate);
-    setTimeout(() => resolve(false), 3000);
-  });
+const legacyManifest = (): DataManifest => ({ version: "1.0", updated_at: "08/04/2026", products_count: 1, risks_count: 1, usages_count: 1 });
+function schemaManifest(revision = "revision-one"): DataManifest {
+  return {
+    ...legacyManifest(), schema_version: 2, dataset_revision: revision,
+    content_hashes: Object.fromEntries(Object.entries(payloads).filter(([file]) => file !== "emergency-authorizations.json").map(([file, value]) =>
+      [file, `md5:${createHash("md5").update(typeof value === "string" ? value : JSON.stringify(value)).digest("hex")}`])),
+  };
+}
+function remote(manifest: DataManifest) {
+  mockFetch.mockResolvedValue({ ok: true, json: async () => manifest });
+}
+async function update(bundleDate = "25/03/2026"): Promise<boolean> {
+  let updated = false;
+  checkAndUpdateInBackground(() => { updated = true; }, bundleDate);
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  return updated;
+}
+function legacyCache() {
+  storage[VERSION] = "08/04/2026";
+  files[LEGACY_PRODUCTS] = JSON.stringify([{ amm: "123" }]);
+  files[LEGACY_RISKS] = JSON.stringify({ "123": [{ code: "H300" }] });
+  files[LEGACY_USAGES] = JSON.stringify({ "123": [{ culture: "Blé", etat: "Retrait" }] });
 }
 
 describe("data-update-service", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    Object.keys(mockStorage).forEach((key) => delete mockStorage[key]);
-    Object.keys(mockFiles).forEach((key) => delete mockFiles[key]);
+    setItem.mockImplementation(async (key, value) => { storage[key] = value; });
+    for (const record of [storage, files, payloads, statuses]) Object.keys(record).forEach((key) => delete record[key]);
+    payloads["products.json"] = [{ amm: "123" }];
+    payloads["risk-phrases.json"] = { "123": [{ code: "H300" }] };
+    payloads["usages.json"] = { "123": [{ culture: "Blé", usage: "Blé*Désherbage", usage_key: "123:line-a", etat: "Retrait", regulatory_dates_known: true, date_fin_utilisation: "2026-12-10" }] };
+    payloads["emergency-authorizations.json"] = [];
     mockFetch.mockReset();
   });
 
-  it("ajoute un cache-buster au manifest et aux téléchargements E‑Phy", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({
-        updated_at: "08/04/2026",
-        products_count: 1,
-        risks_count: 1,
-      }),
-    });
-
-    expect(await waitForBackgroundUpdate()).toBe(true);
-
-    expect(mockFetch.mock.calls[0][0]).toContain("manifest.json");
-    expect(mockFetch.mock.calls[0][0]).toContain("_cb=");
-    expect(mockDownloadAsync.mock.calls[0][0]).toContain("products.json");
-    expect(mockDownloadAsync.mock.calls[0][0]).toContain("_cb=");
+  it("ajoute un cache-buster et active les trois fichiers dans un seul dossier", async () => {
+    remote(schemaManifest());
+    expect(await update()).toBe(true);
+    expect(mockFetch.mock.calls[0][0]).toContain("manifest.json?_cb=");
+    expect(download.mock.calls).toHaveLength(3);
+    expect(download.mock.calls.every(([url]) => url.includes("_cb="))).toBe(true);
+    const pointer = JSON.parse(storage[POINTER]);
+    expect(download.mock.calls.every(([, path]) => path.startsWith(pointer.directory))).toBe(true);
+    expect(files[pointer.directory + "manifest.json"]).toBeDefined();
+    expect(files[LEGACY_PRODUCTS]).toBeUndefined();
+    expect((await loadCachedData())?.updatedAt).toBe("08/04/2026");
   });
 
-  it("met à jour le cache quand la date distante est plus récente", async () => {
-    mockStorage["@phytocheck/remote_version"] = "25/03/2026";
-    mockStorage["@phytocheck/last_remote_update"] = "0";
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({
-        updated_at: "08/04/2026",
-        products_count: 1,
-        risks_count: 1,
-      }),
-    });
-
-    expect(await waitForBackgroundUpdate()).toBe(true);
-    expect(mockStorage["@phytocheck/remote_version"]).toBe("08/04/2026");
-    expect(JSON.parse(mockFiles[PRODUCTS_PATH])).toEqual([{ amm: "123" }]);
+  it("détecte une révision modifiée à date et volumes identiques", async () => {
+    remote(schemaManifest("one")); expect(await update()).toBe(true);
+    const oldPointer = storage[POINTER]; delete storage[LAST];
+    payloads["usages.json"] = { "123": [{ ...(payloads["usages.json"] as any)["123"][0], date_fin_utilisation: "2027-04-30" }] };
+    remote(schemaManifest("two")); expect(await update()).toBe(true);
+    expect(storage[POINTER]).not.toBe(oldPointer);
+    expect((await loadCachedData())?.usages["123"][0]).toMatchObject({ date_fin_utilisation: "2027-04-30" });
   });
 
-  it("ne télécharge pas E‑Phy quand la version et les fichiers locaux sont identiques", async () => {
-    mockStorage["@phytocheck/remote_version"] = "08/04/2026";
-    mockStorage["@phytocheck/last_remote_update"] = "0";
-    mockFiles[PRODUCTS_PATH] = JSON.stringify([{ amm: "123" }]);
-    mockFiles[USAGES_PATH] = JSON.stringify({});
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({
-        updated_at: "08/04/2026",
-        products_count: 1,
-        risks_count: 1,
-      }),
-    });
-
-    expect(await waitForBackgroundUpdate()).toBe(false);
-    expect(mockDownloadAsync).not.toHaveBeenCalled();
+  it("retélécharge un ancien cache à date identique quand le schéma augmente", async () => {
+    legacyCache(); remote(schemaManifest());
+    expect(await update()).toBe(true);
+    expect(storage[POINTER]).toBeDefined();
   });
 
-  it("charge les données E‑Phy depuis le cache de fichiers", async () => {
-    mockStorage["@phytocheck/remote_version"] = "08/04/2026";
-    mockFiles[PRODUCTS_PATH] = JSON.stringify([{ amm: "123" }]);
-    mockFiles[RISK_PHRASES_PATH] = JSON.stringify({ "123": [] });
-    mockFiles[USAGES_PATH] = JSON.stringify({ "123": [] });
+  it("ne retélécharge pas un snapshot validé à révision identique", async () => {
+    const manifest = schemaManifest(); remote(manifest); expect(await update()).toBe(true);
+    delete storage[LAST]; download.mockClear();
+    expect(await update()).toBe(false); expect(download).not.toHaveBeenCalled();
+  });
 
+  it("ne retélécharge pas le bundle complet à révision identique", async () => {
+    remote(bundleManifest); expect(await update(bundleManifest.updated_at)).toBe(false);
+    expect(download).not.toHaveBeenCalled();
+  });
+
+  it("valide le snapshot embarqué réel, mélanges et lignes incohérentes marquées inconnues inclus", async () => {
+    for (const file of ["products.json", "risk-phrases.json", "usages.json"]) payloads[file] = readFileSync(`assets/data/${file}`, "utf8");
+    remote(bundleManifest); expect(await update("01/01/2000")).toBe(true);
     const result = await loadCachedData();
-
-    expect(result).toMatchObject({ updatedAt: "08/04/2026" });
-    expect(result?.products).toEqual([{ amm: "123" }]);
+    expect(result?.products.length).toBe(bundleManifest.products_count);
+    expect(result?.usages["2160016"]).toHaveLength(2);
+    expect(result?.usages["2190686/2161101"]).toBeDefined();
   });
 
-  it("supprime les métadonnées et les fichiers réglementaires", async () => {
-    mockStorage["@phytocheck/remote_version"] = "08/04/2026";
-    mockStorage["@phytocheck/last_remote_update"] = "123";
-    mockFiles[PRODUCTS_PATH] = "[]";
+  it.each(["products.json", "risk-phrases.json", "usages.json"])("garde tout l’ancien cache si %s échoue", async (file) => {
+    legacyCache(); const before = { ...files }; statuses[file] = 503;
+    remote(schemaManifest()); expect(await update("01/04/2026")).toBe(false);
+    expect(files).toEqual(before); expect(storage[POINTER]).toBeUndefined();
+    expect(storage[VERSION]).toBe("08/04/2026"); expect(storage[LAST]).toBeUndefined();
+  });
 
-    await clearDataCache();
+  it("garde le pointeur actif et les données si un téléchargement ultérieur échoue", async () => {
+    remote(schemaManifest("one")); expect(await update()).toBe(true);
+    const pointer = storage[POINTER]; const previous = await loadCachedData(); delete storage[LAST];
+    statuses["usages.json"] = 404; remote(schemaManifest("two"));
+    expect(await update()).toBe(false); expect(storage[POINTER]).toBe(pointer);
+    expect(await loadCachedData()).toEqual(previous);
+  });
 
-    const AsyncStorage = (await import("@react-native-async-storage/async-storage")).default;
-    expect(AsyncStorage.removeItem).toHaveBeenCalledTimes(3);
-    expect(mockFiles[PRODUCTS_PATH]).toBeUndefined();
+  it("ne publie rien si l’écriture du pointeur échoue", async () => {
+    legacyCache(); setItem.mockImplementation(async (key, value) => {
+      if (key === POINTER) throw new Error("disk unavailable"); storage[key] = value;
+    });
+    remote(schemaManifest()); expect(await update()).toBe(false);
+    expect(storage[VERSION]).toBe("08/04/2026"); expect(storage[POINTER]).toBeUndefined();
+    expect(Object.keys(files).filter((path) => path.includes("revisions"))).toEqual([]);
+  });
+
+  it.each(["not-json", [], { "123": [{ culture: "Blé", usage: "x", usage_key: "one", regulatory_dates_known: true, date_fin_utilisation: "2026-02-30" }] }])("refuse un usages.json invalide : %j", async (bad) => {
+    legacyCache(); payloads["usages.json"] = bad; remote(schemaManifest());
+    expect(await update()).toBe(false); expect(storage[POINTER]).toBeUndefined();
+    expect(storage[VERSION]).toBe("08/04/2026");
+  });
+
+  it("refuse les empreintes divergentes même si le JSON est valide", async () => {
+    const manifest = schemaManifest(); manifest.content_hashes!["usages.json"] = "md5:" + "0".repeat(32);
+    remote(manifest); expect(await update()).toBe(false); expect(storage[POINTER]).toBeUndefined();
+  });
+
+  it("préserve deux DAR distincts et refuse des clés dupliquées", async () => {
+    const base = (payloads["usages.json"] as any)["123"][0];
+    payloads["usages.json"] = { "123": [{ ...base, dar_bbch: "69" }, { ...base, dar: "28", usage_key: "123:line-b" }] };
+    const manifest = schemaManifest(); manifest.usages_count = 2;
+    remote(manifest); expect(await update()).toBe(true);
+    expect((await loadCachedData())?.usages["123"]).toHaveLength(2);
+    delete storage[LAST];
+    payloads["usages.json"] = { "123": [{ ...base, dar_bbch: "69" }, { ...base, dar: "28" }] };
+    const bad = schemaManifest("changed"); bad.usages_count = 2; remote(bad);
+    expect(await update()).toBe(false);
+  });
+
+  it("tolère un ancien cache sans prétendre connaître les dates", async () => {
+    legacyCache(); const result = await loadCachedData();
+    expect(result?.usages["123"][0]).toEqual({ culture: "Blé", etat: "Retrait" });
+    delete files[LEGACY_USAGES]; expect((await loadCachedData())?.usages).toEqual({});
+  });
+
+  it("ne fabrique pas de snapshot à partir d’un pointeur corrompu", async () => {
+    legacyCache(); storage[POINTER] = "broken"; expect(await loadCachedData()).toBeNull();
+  });
+
+  it("ne bloque pas une nouvelle tentative Ephy après succès Article 53 et échec usages", async () => {
+    legacyCache(); statuses["usages.json"] = 500;
+    const manifest = schemaManifest(); manifest.emergency_authorizations = { updated_at: "2026-10-02T11:49:03Z", count: 0 };
+    remote(manifest); expect(await update()).toBe(true);
+    expect(storage[VERSION]).toBe("08/04/2026"); expect(storage[LAST]).toBeUndefined();
+    expect(storage["@phytocheck/emergency_authorizations_version"]).toBe("2026-10-02T11:49:03Z");
+  });
+
+  it("supprime aussi le dossier de révisions et son pointeur", async () => {
+    remote(schemaManifest()); expect(await update()).toBe(true); await clearDataCache();
+    expect(storage[POINTER]).toBeUndefined(); expect(storage[VERSION]).toBeUndefined(); expect(files).toEqual({});
   });
 });

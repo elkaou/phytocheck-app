@@ -1,13 +1,88 @@
 {
   "version": "1.0",
-  "updated_at": "26/11/2026",
-  "products_count": 17257,
-  "risks_count": 2552,
-  "usages_count": 81837,
-  "emergency_authorizations": {
-    "updated_at": "2026-10-02T11:49:03Z",
-    "count": 60,
-    "active_source_count": 60,
-    "source_url": "https://agriculture.gouv.fr/produits-phytopharmaceutiques-autorisations-de-mise-sur-le-marche-dune-duree-maximale-de-120-jours"
+  "updated_at": "15/04/2026",
+  "products_count": 17131,
+  "risks_count": 2482,
+  "usage_supplements": [
+    {
+      "amm": "2080145",
+      "match": {
+        "usage": "Blé*Désherbage",
+        "dar": "",
+        "date_decision": "2025-12-10",
+        "etat": "Retrait",
+        "condition": ""
+      },
+      "fields": {
+        "usage_id": "15105912",
+        "date_retrait_usage": "2025-12-10",
+        "dar_bbch": "13"
+      },
+      "source_url": "https://ephy.anses.fr/ppp/fosburi",
+      "verified_at": "2026-12-02"
+    },
+    {
+      "amm": "2080145",
+      "match": {
+        "usage": "Orge*Désherbage",
+        "dar": "",
+        "date_decision": "2025-12-10",
+        "etat": "Retrait",
+        "condition": ""
+      },
+      "fields": {
+        "usage_id": "15105913",
+        "date_retrait_usage": "2025-12-10",
+        "dar_bbch": "13"
+      },
+      "source_url": "https://ephy.anses.fr/ppp/fosburi",
+      "verified_at": "2026-12-02"
+    },
+    {
+      "amm": "2160016",
+      "match": {
+        "usage": "Vigne*Trt Part.Aer.*Mildiou(s)",
+        "dar": "",
+        "date_decision": "2025-10-31",
+        "etat": "Retrait",
+        "condition": ""
+      },
+      "fields": {
+        "usage_id": "12703203",
+        "date_retrait_usage": "2025-10-31",
+        "dar_bbch": "69"
+      },
+      "source_url": "https://ephy.anses.fr/ppp/fosfocymstar",
+      "verified_at": "2026-12-02"
+    },
+    {
+      "amm": "2160016",
+      "match": {
+        "usage": "Vigne*Trt Part.Aer.*Mildiou(s)",
+        "dar": "28",
+        "date_decision": "2025-10-31",
+        "etat": "Retrait",
+        "condition": ""
+      },
+      "fields": {
+        "usage_id": "12703203",
+        "date_retrait_usage": "2025-10-31"
+      },
+      "source_url": "https://ephy.anses.fr/ppp/fosfocymstar",
+      "verified_at": "2026-12-02"
+    }
+  ],
+  "schema_version": 2,
+  "dataset_revision": "e3283e5b7494b33f43951e70215e7c6e8b39468025a0d8b7d29810d131e1c63e",
+  "content_hashes": {
+    "products.json": "md5:27e826bd9fc8a5af51ea4ba116a97dc4",
+    "risk-phrases.json": "md5:d79abb14e63db77846eafbc19fd79fee",
+    "usages.json": "md5:d929e603ca7312f43fa25f80b591bc02"
+  },
+  "usages_count": 80621,
+  "usage_regulatory_dates": {
+    "source_url": "https://www.data.gouv.fr/api/1/datasets/r/cb51408e-2b97-43a4-94e2-c0de5c3bf5b2",
+    "source_file": "produits_usages_utf8.csv",
+    "note": "Données E-Phy - Anses ; date_decision non assimilée au retrait sans source explicite. Seules les décisions ANSES font foi."
   }
 }

@@ -36,6 +36,7 @@ import os
 import sys
 import re
 import argparse
+import hashlib
 from datetime import date
 from pathlib import Path
 
@@ -119,6 +120,7 @@ def parse_args():
                         help="Ne pas générer bee-restrictions.json")
     parser.add_argument("--bee-only", action="store_true",
                         help="Générer uniquement bee-restrictions.json ; les CSV produits/risques ne sont pas requis")
+    parser.add_argument("--source-date", help="Date de l’export officiel YYYY-MM-DD ; sinon conserver la date du manifeste existant")
     return parser.parse_args()
 
 
@@ -351,10 +353,77 @@ def convert_risks(csv_path):
     return risk_map
 
 
-def convert_usages(csv_path):
+SCHEMA_VERSION = 2
+EPHY_EXPORT_URL = "https://www.data.gouv.fr/api/1/datasets/r/cb51408e-2b97-43a4-94e2-c0de5c3bf5b2"
+REGULATORY_FIELDS = ("date_decision", "date_retrait_usage", "date_fin_distribution", "date_fin_utilisation")
+
+
+def parse_regulatory_date(value):
+    """ISO strict en sortie ; absence/date impossible => None, jamais un délai implicite."""
+    raw = (value or "").strip()
+    match = re.fullmatch(r"(\d{2})/(\d{2})/(\d{4})", raw)
+    if match:
+        raw = f"{match[3]}-{match[2]}-{match[1]}"
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
+        return None
+    try:
+        parsed = date.fromisoformat(raw)
+        return parsed.isoformat() if parsed.year >= 1900 else None
+    except ValueError:
+        return None
+
+
+def usage_line_key(amm, entry):
+    """Identité de conditions, pas identité du seul libellé/DAR fusionné."""
+    excluded = {*REGULATORY_FIELDS, "usage_id", "usage_key", "regulatory_dates_known", "source_url", "source_decision"}
+    conditions = {k: v for k, v in entry.items() if k not in excluded}
+    content = json.dumps([str(amm), conditions], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return f"{amm}:{hashlib.sha256(content.encode('utf-8')).hexdigest()[:24]}"
+
+
+def load_usage_supplements(manifest_path=None):
+    """Compléments explicites du manifeste : persistants aussi en conversion Windows."""
+    path = Path(manifest_path) if manifest_path else PROJECT_ROOT / "assets/data/manifest.json"
+    if not path.exists():
+        return []
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    return manifest.get("usage_supplements", [])
+
+
+def apply_usage_supplements(amm, entry, supplements):
+    for supplement in supplements:
+        selector = supplement.get("match", {})
+        # Refuser les compléments globaux AMM ou non sourcés. Les conditions
+        # et la décision attendue évitent de réutiliser une ancienne décision.
+        if supplement.get("amm") != amm or not selector.get("usage") or "dar" not in selector:
+            continue
+        if not supplement.get("source_url", "").startswith("https://ephy.anses.fr/"):
+            continue
+        if any(entry.get(key, "") != value for key, value in selector.items()):
+            continue
+        fields = supplement.get("fields", {})
+        for key, value in fields.items():
+            if key in REGULATORY_FIELDS:
+                parsed = parse_regulatory_date(value)
+                if not parsed:
+                    raise ValueError(f"Date invalide dans le complément {amm}: {key}")
+                entry[key] = parsed
+            elif key == "usage_id":
+                if not re.fullmatch(r"\d+", str(value)):
+                    raise ValueError(f"Code usage non numérique pour {amm}")
+                entry[key] = str(value)
+            elif key == "dar_bbch":
+                entry[key] = str(value)
+        entry["source_url"] = supplement["source_url"]
+        if supplement.get("source_decision"):
+            entry["source_decision"] = supplement["source_decision"]
+
+
+def convert_usages(csv_path, supplements=None):
     """Lit le CSV usages E-PHY et retourne un dict {amm: [{culture, application, cible, etat, dose, unite, nb_max_appli, condition}]}."""
     print(f"  Fichier : {csv_path}")
     usages_map = {}
+    supplements = load_usage_supplements() if supplements is None else supplements
 
     with open_csv(csv_path) as f:
         reader = csv.DictReader(f, delimiter=";")
@@ -411,6 +480,49 @@ def convert_usages(csv_path):
             if condition:
                 entry["condition"] = condition
 
+            entry["usage"] = identifiant
+            raw_dates = {
+                "date_decision": find_col(row, "date decision", "date décision"),
+                "date_retrait_usage": find_col(row, "date retrait usage", "date de retrait de l'usage"),
+                "date_fin_distribution": find_col(row, "date fin distribution", "date de fin de distribution"),
+                "date_fin_utilisation": find_col(row, "date fin utilisation", "date de fin d'utilisation"),
+            }
+            dates_headers = {h.strip().lower() for h in headers}
+            entry["regulatory_dates_known"] = (
+                {"date fin distribution", "date fin utilisation"}.issubset(dates_headers)
+                and all(not raw or parse_regulatory_date(raw) for raw in raw_dates.values())
+            )
+            for key, raw in raw_dates.items():
+                parsed = parse_regulatory_date(raw)
+                if parsed:
+                    entry[key] = parsed
+            # date decision n'est pas automatiquement une date de retrait :
+            # seul un champ explicite ou un complément vérifié le démontre.
+            code = find_col(row, "code usage", "numero usage", "numéro usage", "usage id")
+            if re.fullmatch(r"\d+", code):
+                entry["usage_id"] = code
+            extra_columns = {
+                "dar_bbch": ("delai avant recolte bbch", "délai avant récolte bbch"),
+                "stade_cultural_min_bbch": ("stade cultural min (BBCH)",),
+                "stade_cultural_max_bbch": ("stade cultural max (BBCH)", "tade cultural max (BBCH)"),
+                "znt_arthropodes": ("ZNT arthropodes non cibles (en m)",),
+                "znt_plantes": ("ZNT plantes non cibles (en m)",),
+                "mentions_autorisees": ("mentions autorisees",),
+                "intervalle_min_appli": ("intervalle minimum entre applications (jour)",),
+            }
+            for key, candidates in extra_columns.items():
+                value = find_col(row, *candidates)
+                if value:
+                    entry[key] = value
+            apply_usage_supplements(amm, entry, supplements)
+            withdrawal = entry.get("date_retrait_usage")
+            distribution = entry.get("date_fin_distribution")
+            use_end = entry.get("date_fin_utilisation")
+            if ((withdrawal and distribution and distribution < withdrawal)
+                    or (withdrawal and use_end and use_end < withdrawal)
+                    or (distribution and use_end and distribution > use_end)):
+                entry["regulatory_dates_known"] = False
+            entry["usage_key"] = usage_line_key(amm, entry)
             if amm not in usages_map:
                 usages_map[amm] = []
             usages_map[amm].append(entry)
@@ -418,6 +530,12 @@ def convert_usages(csv_path):
     # Trier par culture puis cible
     for amm in usages_map:
         usages_map[amm].sort(key=lambda x: (x.get("culture", ""), x.get("cible", "")))
+        seen = {}
+        for entry in usages_map[amm]:
+            key = entry["usage_key"]
+            seen[key] = seen.get(key, 0) + 1
+            if seen[key] > 1:
+                entry["usage_key"] = f"{key}:{seen[key]}"
 
     return usages_map
 
@@ -503,7 +621,23 @@ def convert_bee_restrictions(csv_path):
     return restrictions
 
 
-def update_manifest(update_date_str, products_count, risks_count, usages_count=None):
+def dataset_metadata(data_dir):
+    """Empreinte des trois fichiers exacts ; utilisable sans dépendance sur Expo."""
+    hashes = {}
+    for filename in ("products.json", "risk-phrases.json", "usages.json"):
+        path = Path(data_dir) / filename
+        if not path.exists():
+            return {}
+        hashes[filename] = "md5:" + hashlib.md5(path.read_bytes()).hexdigest()
+    revision_input = json.dumps([SCHEMA_VERSION, hashes], sort_keys=True, separators=(",", ":"))
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "dataset_revision": hashlib.sha256(revision_input.encode("utf-8")).hexdigest(),
+        "content_hashes": hashes,
+    }
+
+
+def update_manifest(update_date_str, products_count, risks_count, usages_count=None, data_dir=None):
     """Met à jour manifest.json dans assets/data/ du projet ET dans le dépôt phytocheck-data."""
     manifest_data = {
         "version": "1.0",
@@ -513,14 +647,22 @@ def update_manifest(update_date_str, products_count, risks_count, usages_count=N
     }
     if usages_count is not None:
         manifest_data["usages_count"] = usages_count
+        manifest_data["usage_regulatory_dates"] = {
+            "source_url": EPHY_EXPORT_URL,
+            "source_file": "produits_usages_utf8.csv",
+            "note": "Données E-Phy - Anses ; dates par ligne, date_decision non assimilée au retrait sans source explicite. Seules les décisions ANSES font foi.",
+        }
 
+    data_dir = Path(data_dir) if data_dir else PROJECT_ROOT / "assets/data"
+    manifest_data.update(dataset_metadata(data_dir))
     # ── 1. Toujours mettre à jour assets/data/manifest.json dans le projet ──
-    local_manifest = PROJECT_ROOT / "assets" / "data" / "manifest.json"
+    local_manifest = data_dir / "manifest.json"
 
     # Le dépôt phytocheck-data contient aussi les métadonnées Article 53,
     # produites par un workflow indépendant. Une actualisation E-Phy ne doit
     # jamais les effacer lorsqu'elle régénère le manifest commun.
     emergency_authorizations = None
+    usage_supplements = None
     manifest_candidates = [local_manifest, *MANIFEST_SEARCH_PATHS]
     for candidate in manifest_candidates:
         if not candidate.exists():
@@ -528,14 +670,18 @@ def update_manifest(update_date_str, products_count, risks_count, usages_count=N
         try:
             previous_manifest = json.loads(candidate.read_text(encoding="utf-8"))
             emergency = previous_manifest.get("emergency_authorizations")
-            if isinstance(emergency, dict):
+            if emergency_authorizations is None and isinstance(emergency, dict):
                 emergency_authorizations = emergency
-                break
+            supplements = previous_manifest.get("usage_supplements")
+            if usage_supplements is None and isinstance(supplements, list):
+                usage_supplements = supplements
         except (OSError, json.JSONDecodeError):
             continue
 
     if emergency_authorizations is not None:
         manifest_data["emergency_authorizations"] = emergency_authorizations
+    if usage_supplements is not None:
+        manifest_data["usage_supplements"] = usage_supplements
 
     try:
         with open(local_manifest, "w", encoding="utf-8") as f:
@@ -589,6 +735,9 @@ def update_bundle_manifest(data_context_path, update_date_str, products_count, r
         return
 
     content = data_context_path.read_text(encoding="utf-8")
+    if 'import bundleManifest from "@/assets/data/manifest.json"' in content:
+        # Le manifeste JSON est maintenant la seule source, y compris révision.
+        return
 
     # Remplacer les valeurs dans BUNDLE_MANIFEST
     content = re.sub(
@@ -744,8 +893,15 @@ def main():
     elif not args.no_bee:
         print(f"\n[5/7] CSV conditions d'emploi non trouvé ({conditions_csv.name}), étape ignorée.")
 
-    # ── Mise à jour des métadonnées de données et des documents ────────────────
-    today = date.today().strftime("%d/%m/%Y")
+    # Ne jamais annoncer la date d'exécution comme date officielle des données.
+    source_date = parse_regulatory_date(args.source_date) if args.source_date else None
+    if args.source_date and not source_date:
+        raise ValueError("--source-date doit être une date source valide YYYY-MM-DD")
+    existing_manifest = out_dir / "manifest.json"
+    previous_date = json.loads(existing_manifest.read_text(encoding="utf-8")).get("updated_at") if existing_manifest.exists() else None
+    if not source_date and not previous_date:
+        raise ValueError("Date source inconnue : fournir --source-date depuis l’export officiel")
+    today = date.fromisoformat(source_date).strftime("%d/%m/%Y") if source_date else previous_date
     if not args.no_update_ts:
         print("\n[6/7] Mise à jour de lib/product-service.ts...")
         update_product_service(PRODUCT_SERVICE, today)
@@ -754,7 +910,7 @@ def main():
     update_terms_database_date(today)
 
     print("\n[8/8] Mise à jour de manifest.json et data-context.tsx...")
-    update_manifest(today, len(products), len(risks), usages_count)
+    update_manifest(today, len(products), len(risks), usages_count, out_dir)
     update_bundle_manifest(DATA_CONTEXT, today, len(products), len(risks), usages_count)
 
     # ── Résumé ───────────────────────────────────────────────────────────────
@@ -769,7 +925,7 @@ def main():
         print(f"  Usages autorisés  : {usages_count:,}")
     if bee_count is not None:
         print(f"  AMM avec restriction abeilles : {bee_count:,}")
-    print(f"  Date mise à jour  : {date.today().strftime('%d/%m/%Y')}")
+    print(f"  Date source      : {today}")
     print("=" * 50)
     print("\nFichiers mis à jour :")
     print(f"  ✓ assets/data/products.json")
