@@ -67,7 +67,7 @@ hr { border:0; border-top:1px solid var(--border); margin:32px 0 16px; }
 </ol>
 </nav>
 <h1 id="guide-dutilisation-de-phytocheck">Guide d’utilisation de PhytoCheck</h1>
-<p><strong>PhytoCheck</strong> est une application mobile d’information et d’aide à la décision pour les produits phytopharmaceutiques en France. Elle permet de rechercher un produit par son nom, son numéro AMM, sa matière active, sa culture ou une photo d’étiquette, puis de suivre les produits présents dans votre stock.</p>
+<p><strong>PhytoCheck</strong> est une application mobile d’information et d’aide à la décision pour les produits phytopharmaceutiques en France. L’offre gratuite reste utilisable sans durée limite et permet notamment la recherche manuelle par nom ou numéro AMM, avec 50 recherches par mois, ainsi que la gestion d’un stock jusqu’à 50 produits. L’offre Premium ajoute la recherche par matière active ou par culture, la reconnaissance photo, l’ajout multiple et les fonctions avancées.</p>
 <p>L’application utilise deux sources réglementaires publiques :</p>
 <ul>
 <li>le catalogue <strong>E‑Phy de l’Anses</strong> pour les produits, les usages, les statuts et les informations de danger ;</li>
@@ -106,15 +106,15 @@ hr { border:0; border-top:1px solid var(--border); margin:32px 0 16px; }
 </thead>
 <tbody>
 <tr>
-<td><strong>Scanner un produit</strong></td>
+<td><strong>Recherche manuelle</strong></td>
+<td>Rechercher gratuitement par nom ou AMM. Les recherches par matière active et par culture sont Premium.</td>
+</tr>
+<tr>
+<td><strong>Scanner un produit</strong> <em>(Premium)</em></td>
 <td>Photographier une étiquette pour rechercher un produit.</td>
 </tr>
 <tr>
-<td><strong>Recherche manuelle</strong></td>
-<td>Rechercher par nom, AMM, matière active ou culture.</td>
-</tr>
-<tr>
-<td><strong>Ajout multiple</strong></td>
+<td><strong>Ajout multiple</strong> <em>(Premium)</em></td>
 <td>Photographier une zone du local pour identifier plusieurs bidons et les ajouter au stock.</td>
 </tr>
 <tr>
@@ -166,7 +166,7 @@ hr { border:0; border-top:1px solid var(--border); margin:32px 0 16px; }
 </tbody>
 </table>
 <h2 id="4-rechercher-par-matiere-active">4. Rechercher par matière active</h2>
-<p>Dans l’onglet <strong>Recherche</strong>, choisissez la section représentée par l’icône en forme de molécule, puis saisissez une matière active, par exemple <em>prosulfocarbe</em>.</p>
+<p>Dans l’onglet <strong>Recherche</strong>, choisissez la section représentée par l’icône en forme de molécule, puis saisissez une matière active, par exemple <em>prosulfocarbe</em>. Cette recherche est réservée aux abonnés Premium.</p>
 <p>Depuis une fiche produit, vous pouvez également toucher la zone <strong>Substances actives</strong>. PhytoCheck ouvre alors une recherche des produits homologués qui possèdent <strong>exactement le même ensemble de matières actives</strong>. Si le produit contient plusieurs substances, elles sont toutes prises en compte : un produit ayant seulement une partie de l’association n’est pas considéré comme identique.</p>
 <p>Les produits correspondant réellement à votre stock apparaissent en premier et portent le badge vert <strong>En stock</strong> avec la quantité. Les autres produits restent affichés normalement, sans badge de stock.</p>
 <p>Cette recherche présente une fiche pour le nom principal et une fiche pour chaque nom secondaire associé. Le nom commercial affiché en titre est identifié comme <strong>Nom principal</strong> ou <strong>Nom secondaire</strong> ; pour un nom secondaire, le nom principal est rappelé sous le titre. Cela permet de distinguer clairement, par exemple, <strong>CYTHRINE MAX</strong>, <strong>COPMETHRINE</strong>, <strong>PROFI CYPER MAX</strong> et <strong>CYPLAN MAX</strong>.</p>
@@ -177,7 +177,7 @@ hr { border:0; border-top:1px solid var(--border); margin:32px 0 16px; }
 <li>Sélectionnez la suggestion correspondante.</li>
 <li>Choisissez éventuellement une fonction : <strong>Tous</strong>, <strong>Herbicide</strong>, <strong>Fongicide</strong>, <strong>Insecticide</strong> ou <strong>Acaricide</strong>.</li>
 </ol>
-<p>Les suggestions de cultures sont préparées à partir d’un index léger pour apparaître rapidement. L’application tient compte des regroupements utilisés dans les données officielles : une recherche « blé » peut ainsi inclure certains usages publiés sous « céréales » ou « céréales à paille » lorsque la correspondance est prévue.</p>
+<p>La recherche par culture est réservée aux abonnés Premium. Les suggestions de cultures sont préparées à partir d’un index léger pour apparaître rapidement. L’application tient compte des regroupements utilisés dans les données officielles : une recherche « blé » peut ainsi inclure certains usages publiés sous « céréales » ou « céréales à paille » lorsque la correspondance est prévue.</p>
 <p>Après le choix de la culture et de la fonction, un écran <strong>« Recherche en cours… »</strong> confirme que les données sont en cours d’analyse. Les produits présents dans le stock sont placés en premier et affichés avec leur quantité.</p>
 <p>Lorsqu’un produit est ouvert depuis cette recherche, l’application conserve la culture sélectionnée pour faciliter la lecture de ses usages autorisés. Les usages retirés ne sont pas présentés comme des usages autorisés.</p>
 <h2 id="6-lire-la-fiche-produit">6. Lire la fiche produit</h2>
@@ -213,12 +213,12 @@ hr { border:0; border-top:1px solid var(--border); margin:32px 0 16px; }
 <li>Photographiez l’étiquette ou choisissez une image dans la galerie.</li>
 <li>Vérifiez le produit proposé et ouvrez sa fiche.</li>
 </ol>
-<p>Pour améliorer la reconnaissance, photographiez une étiquette bien éclairée, sans reflet, avec le nom commercial et si possible le numéro AMM visibles. Le nom commercial reconnu est rapproché de la base comme lors d’une recherche manuelle. En cas de doute, vérifiez le résultat avec le numéro AMM ou la recherche manuelle.</p>
+<p>Pour améliorer la reconnaissance, photographiez une étiquette bien éclairée, sans reflet, avec le nom commercial et si possible le numéro AMM visibles. Le nom commercial reconnu est rapproché de la base comme lors d’une recherche manuelle. En cas de doute, vérifiez le résultat avec le numéro AMM ou la recherche manuelle. La reconnaissance photo est une fonctionnalité Premium ; les utilisateurs gratuits voient une présentation de l’offre lorsqu’ils appuient sur le bouton.</p>
 <blockquote>
 <p>Le scan d’une image nécessite une connexion internet. L’identification automatique est une aide et doit toujours être contrôlée sur l’étiquette et dans la source officielle.</p>
 </blockquote>
 <h2 id="9-ajout-multiple">9. Ajouter plusieurs produits par photo</h2>
-<p>La fonction <strong>Ajout multiple</strong> est destinée à photographier une zone du local phytosanitaire. L’analyse propose au maximum un produit par bidon détecté afin d’éviter de présenter plusieurs variantes pour un même contenant.</p>
+<p>La fonction <strong>Ajout multiple</strong> est réservée aux abonnés Premium. Elle est destinée à photographier une zone du local phytosanitaire. L’analyse propose au maximum un produit par bidon détecté afin d’éviter de présenter plusieurs variantes pour un même contenant.</p>
 <ol>
 <li>Appuyez sur <strong>Ajout multiple</strong> depuis l’accueil ou l’accès prévu dans l’onglet Stock.</li>
 <li>Photographiez une zone suffisamment éclairée et lisible.</li>
@@ -228,7 +228,7 @@ hr { border:0; border-top:1px solid var(--border); margin:32px 0 16px; }
 <li>Validez l’ajout au stock.</li>
 </ol>
 <p>Si un produit existe déjà dans le stock, la quantité actuelle est proposée et peut être remplacée par la quantité totale réellement disponible. Par exemple, vous pouvez remplacer <strong>10 L</strong> par <strong>8 L</strong> sans cumul automatique.</p>
-<p>Les produits identifiés automatiquement peuvent être décomptés du quota gratuit par bidon. Les corrections manuelles et les bidons non identifiés ne sont pas décomptés. Les utilisateurs Premium ne voient pas les avertissements de quota.</p>
+<p>Les utilisateurs gratuits sont invités à découvrir Premium lorsqu’ils appuient sur Ajout multiple. Les recherches manuelles gratuites restent soumises au quota mensuel de 50 recherches ; ce quota ne concerne pas les utilisateurs Premium.</p>
 <h2 id="10-autorisations-120-jours">10. Comprendre les autorisations Article 53</h2>
 <p>Le ministère de l’Agriculture peut délivrer, dans certaines situations, une autorisation temporaire au titre de l’<strong>article 53 du règlement (CE) n° 1107/2009</strong>. Sa durée maximale est de 120 jours.</p>
 <p>Dans PhytoCheck, ces autorisations sont séparées des résultats E‑Phy et présentées dans un <strong>encadré bleu</strong>. Elles peuvent indiquer le produit, l’AMM, la culture, la finalité et la date d’échéance.</p>
@@ -283,7 +283,7 @@ hr { border:0; border-top:1px solid var(--border); margin:32px 0 16px; }
 <p>Lorsqu’un produit encore autorisé doit être retiré dans les trois prochains mois, une fenêtre d’alerte peut afficher la date et le nombre de jours restants. La carte du stock conserve également un rappel discret. La case <strong>« Je suis averti, ne plus afficher ces retraits »</strong> permet de masquer une alerte déjà prise en compte. Une nouvelle date de retrait peut déclencher une nouvelle alerte.</p>
 <p>L’alerte ambre <strong>« Culture non déclarée sur l’exploitation »</strong> est informative : vérifiez vos cultures enregistrées, les usages du produit et ses conditions d’emploi avant de prendre une décision. Elle n’apparaît pas lorsqu’aucun usage exploitable n’est disponible dans les données.</p>
 <h2 id="13-premium">13. PhytoCheck Premium</h2>
-<p>La version gratuite permet de découvrir l’application avec un nombre limité de recherches et de produits en stock. Premium est destiné aux utilisateurs qui souhaitent utiliser l’application plus intensivement.</p>
+<p>La version gratuite reste utilisable sans durée limite. Elle comprend 50 recherches manuelles par mois, un stock jusqu’à 50 produits, la recherche par nom ou numéro AMM, les informations réglementaires et les sources officielles. Premium est destiné aux utilisateurs qui souhaitent accéder aux recherches spécialisées et aux fonctions avancées.</p>
 <table>
 <thead>
 <tr>
@@ -294,27 +294,37 @@ hr { border:0; border-top:1px solid var(--border); margin:32px 0 16px; }
 </thead>
 <tbody>
 <tr>
-<td>Recherches</td>
-<td>Quota gratuit</td>
-<td>Illimitées</td>
+<td>Recherche manuelle par nom ou AMM</td>
+<td>50 par mois</td>
+<td>Illimitée</td>
 </tr>
 <tr>
-<td>Scan et ajout multiple</td>
-<td>Décomptés selon les bidons identifiés</td>
-<td>Illimités</td>
-</tr>
-<tr>
-<td>Produits en stock</td>
-<td>Limite gratuite</td>
-<td>Stock illimité</td>
-</tr>
-<tr>
-<td>Export PDF</td>
+<td>Recherche par matière active</td>
 <td>Non disponible</td>
 <td>Disponible</td>
 </tr>
 <tr>
-<td>Export Excel</td>
+<td>Recherche par culture et intervention</td>
+<td>Non disponible</td>
+<td>Disponible</td>
+</tr>
+<tr>
+<td>Scanner et ajout multiple</td>
+<td>Non disponible</td>
+<td>Disponible</td>
+</tr>
+<tr>
+<td>Produits en stock</td>
+<td>Jusqu’à 50</td>
+<td>Illimité</td>
+</tr>
+<tr>
+<td>Exports PDF et Excel</td>
+<td>Visible mais bloqué</td>
+<td>Disponible</td>
+</tr>
+<tr>
+<td>Filtres avancés et alertes personnalisées</td>
 <td>Non disponible</td>
 <td>Disponible</td>
 </tr>
@@ -345,6 +355,8 @@ hr { border:0; border-top:1px solid var(--border); margin:32px 0 16px; }
 <p>Cette alerte indique que l’application a trouvé des usages pour le produit, mais aucun qui corresponde aux cultures que vous avez enregistrées. Vérifiez les cultures saisies, les conditions d’emploi et les sources officielles. Cette alerte ne constitue pas à elle seule une interdiction d’utilisation.</p>
 <h3 id="exports-filtres">Les exports PDF et Excel tiennent-ils compte des filtres ?</h3>
 <p>Oui. Les exports reprennent seulement les produits visibles après application de la recherche et des filtres. Réinitialisez les filtres si vous souhaitez exporter l’ensemble du stock.</p>
+<h3 id="quota-gratuit">Quel est le quota de la version gratuite ?</h3>
+<p>La version gratuite comprend 50 recherches manuelles par mois et permet d’enregistrer jusqu’à 50 produits dans le stock. Elle reste utilisable sans durée limite. Les recherches par matière active, par culture et intervention, la reconnaissance photo, l’ajout multiple, les exports, les filtres avancés et les alertes personnalisées sont réservés à Premium.</p>
 <h3 id="logos-reglementaires-faq">Que signifient les logos Abeille et Serre ?</h3>
 <p>Abeille signale une restriction liée aux abeilles ou aux pollinisateurs et peut être touché pour afficher une explication. Serre indique qu’un usage est limité à un abri fermé ; maintenez l’icône appuyée environ 450 ms pour afficher l’info-bulle correspondante. Dans les deux cas, vérifiez la condition complète sur l’étiquette et dans la source officielle.</p>
 <h3 id="hors-connexion">L’application fonctionne-t-elle sans internet ?</h3>
@@ -360,7 +372,7 @@ hr { border:0; border-top:1px solid var(--border); margin:32px 0 16px; }
 <li><a href="https://phytocheck.com/">Site officiel de PhytoCheck</a></li>
 </ul>
 <hr>
-<p><em>Guide d’utilisation PhytoCheck — dernière mise à jour : 21 novembre 2026 — fonctionnalités de la version 1.3.7 et des versions ultérieures.</em></p>
+<p><em>Guide d’utilisation PhytoCheck — dernière mise à jour : 7 décembre 2026 — fonctionnalités de la version 1.4.0 et des versions ultérieures.</em></p>
 <div class="phyto-footer"> </div>
 </main>
 </div>
