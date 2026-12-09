@@ -1,8 +1,27 @@
 {
   "version": "1.0",
-  "updated_at": "15/04/2026",
-  "products_count": 17131,
-  "risks_count": 2482,
+  "updated_at": "09/12/2026",
+  "products_count": 17277,
+  "risks_count": 2560,
+  "usages_count": 81925,
+  "usage_regulatory_dates": {
+    "source_url": "https://www.data.gouv.fr/api/1/datasets/r/cb51408e-2b97-43a4-94e2-c0de5c3bf5b2",
+    "source_file": "produits_usages_utf8.csv",
+    "note": "Données E-Phy - Anses ; dates par ligne, date_decision non assimilée au retrait sans source explicite. Seules les décisions ANSES font foi."
+  },
+  "schema_version": 2,
+  "dataset_revision": "81a9f84c046f4fd6aa1dad0cb3df83eb776ca0c5eca03a0954a43ce62ad2368a",
+  "content_hashes": {
+    "products.json": "md5:c9d70157b8451da8b27258df6791c1c2",
+    "risk-phrases.json": "md5:ba925aabd89589ba6dda00b04cc16065",
+    "usages.json": "md5:f569a2bb32abb28cef3e807537b02875"
+  },
+  "emergency_authorizations": {
+    "updated_at": "2026-11-30T16:53:40Z",
+    "count": 72,
+    "active_source_count": 33,
+    "source_url": "https://agriculture.gouv.fr/produits-phytopharmaceutiques-autorisations-de-mise-sur-le-marche-dune-duree-maximale-de-120-jours"
+  },
   "usage_supplements": [
     {
       "amm": "2080145",
@@ -71,18 +90,5 @@
       "source_url": "https://ephy.anses.fr/ppp/fosfocymstar",
       "verified_at": "2026-12-02"
     }
-  ],
-  "schema_version": 2,
-  "dataset_revision": "e3283e5b7494b33f43951e70215e7c6e8b39468025a0d8b7d29810d131e1c63e",
-  "content_hashes": {
-    "products.json": "md5:27e826bd9fc8a5af51ea4ba116a97dc4",
-    "risk-phrases.json": "md5:d79abb14e63db77846eafbc19fd79fee",
-    "usages.json": "md5:d929e603ca7312f43fa25f80b591bc02"
-  },
-  "usages_count": 80621,
-  "usage_regulatory_dates": {
-    "source_url": "https://www.data.gouv.fr/api/1/datasets/r/cb51408e-2b97-43a4-94e2-c0de5c3bf5b2",
-    "source_file": "produits_usages_utf8.csv",
-    "note": "Données E-Phy - Anses ; date_decision non assimilée au retrait sans source explicite. Seules les décisions ANSES font foi."
-  }
+  ]
 }
