@@ -27,6 +27,11 @@ import {
   isPlatformSupported,
   type SubscriptionType,
 } from "./iap-service";
+import {
+  IapAlertGate,
+  IapPurchaseEventCoordinator,
+  getIapTransactionKey,
+} from "./iap-purchase-events";
 
 // Types
 interface IAPProduct {
@@ -107,13 +112,35 @@ export function IAPProvider({ children, onPremiumChange }: IAPProviderProps) {
 
   // Ref pour les modules expo-iap (chargés dynamiquement)
   const iapModuleRef = useRef<any>(null);
+  const purchaseEventsRef = useRef(new IapPurchaseEventCoordinator());
+  const restoringPurchasesRef = useRef(false);
+  const alertGateRef = useRef(new IapAlertGate());
+  const premiumChangeRef = useRef(onPremiumChange);
+  const premiumEventRevisionRef = useRef(0);
+  // Les écouteurs restent installés une fois, avec le callback AppProvider actuel.
+  premiumChangeRef.current = onPremiumChange;
+
+  const showIapAlert = useCallback((title: string, message: string) => {
+    alertGateRef.current.show((release) => {
+      Alert.alert(title, message, [{ text: "OK", onPress: release }], {
+        cancelable: false,
+        onDismiss: release,
+      });
+    });
+  }, []);
 
   // Charger le statut premium au démarrage
   useEffect(() => {
+    let active = true;
+    const revision = premiumEventRevisionRef.current;
     loadPremiumStatus().then((status) => {
+      if (!active || premiumEventRevisionRef.current !== revision) return;
       setIsPremium(status.isPremium);
       setSubscriptionType(status.subscriptionType);
     });
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Initialiser la connexion IAP sur les plateformes supportées
@@ -122,25 +149,29 @@ export function IAPProvider({ children, onPremiumChange }: IAPProviderProps) {
 
     let purchaseUpdateSub: any;
     let purchaseErrorSub: any;
+    let active = true;
 
     const initIAP = async () => {
       try {
         // Import dynamique pour éviter les erreurs sur web
         const iap = await import("expo-iap");
+        if (!active) return;
         iapModuleRef.current = iap;
 
         // Initialiser la connexion
         await iap.initConnection();
+        if (!active) {
+          await iap.endConnection();
+          return;
+        }
         setConnected(true);
 
         // Configurer les listeners d'achat
         purchaseUpdateSub = iap.purchaseUpdatedListener(
           async (purchase: any) => {
+            if (!active) return;
             try {
-              console.log(
-                "[IAP] Purchase received:",
-                JSON.stringify(purchase, null, 2),
-              );
+              console.log("[IAP] Purchase received:", purchase.productId);
 
               let subType: SubscriptionType = null;
 
@@ -174,45 +205,73 @@ export function IAPProvider({ children, onPremiumChange }: IAPProviderProps) {
                 }
               }
 
-              if (subType) {
-                await savePremiumStatus(
-                  true,
-                  subType,
-                  new Date().toISOString(),
+              if (!subType) return;
+              if (!getIapTransactionKey(purchase)) {
+                console.warn(
+                  "[IAP] Transaction sans identifiant : traitement différé.",
                 );
-                setIsPremium(true);
-                setSubscriptionType(subType);
-                onPremiumChange?.(true);
+                return;
               }
 
-              // Finaliser la transaction
-              await iap.finishTransaction({ purchase, isConsumable: false });
-
-              if (subType) {
-                Alert.alert(
-                  "Abonnement activé",
-                  `Félicitations ! Votre abonnement ${subType === "monthly" ? "mensuel" : "annuel"} PhytoCheck Premium est actif. Profitez de toutes les fonctionnalités avancées.`,
-                  [{ text: "OK" }],
-                );
-              }
+              await purchaseEventsRef.current.process(purchase, {
+                activate: async () => {
+                  const activationRevision = ++premiumEventRevisionRef.current;
+                  await savePremiumStatus(
+                    true,
+                    subType,
+                    new Date().toISOString(),
+                  );
+                  if (
+                    !active ||
+                    premiumEventRevisionRef.current !== activationRevision
+                  )
+                    return;
+                  setIsPremium(true);
+                  setSubscriptionType(subType);
+                  // Ne pas retarder finishTransaction sur une requête Render.
+                  // AppProvider conserve les synchronisations en attente.
+                  void Promise.resolve(premiumChangeRef.current?.(true)).catch(
+                    (error) => {
+                      console.warn(
+                        "[IAP] Synchronisation Premium différée:",
+                        error,
+                      );
+                    },
+                  );
+                },
+                finish: () =>
+                  iap.finishTransaction({ purchase, isConsumable: false }),
+                confirm: () => {
+                  if (!active) return;
+                  showIapAlert(
+                    "Abonnement activé",
+                    `Félicitations ! Votre abonnement ${subType === "monthly" ? "mensuel" : "annuel"} PhytoCheck Premium est actif. Profitez de toutes les fonctionnalités avancées.`,
+                  );
+                },
+              });
             } catch (error) {
               console.error("[IAP] Erreur finalisation achat:", error);
             } finally {
-              setPurchasing(false);
+              // Une ancienne transaction ne termine pas le nouvel achat en cours.
+              if (active && !purchaseEventsRef.current.hasPendingPurchase()) {
+                setPurchasing(false);
+              }
             }
           },
         );
 
         purchaseErrorSub = iap.purchaseErrorListener((error: any) => {
+          if (!active) return;
+          purchaseEventsRef.current.cancelPurchase();
           console.error("[IAP] Purchase error:", error);
           if (
             error.code !== "E_USER_CANCELLED" &&
-            error.code !== "UserCancelled"
+            error.code !== "UserCancelled" &&
+            error.code !== "user-cancelled"
           ) {
-            Alert.alert(
+            showIapAlert(
               "Erreur d'achat",
               `L'abonnement n'a pas pu être finalisé. Veuillez réessayer.\n\nDétails: ${error.message || error.code}`,
-              [{ text: "OK" }],
             );
           }
           setPurchasing(false);
@@ -418,7 +477,14 @@ export function IAPProvider({ children, onPremiumChange }: IAPProviderProps) {
 
         // Vérifier les achats existants (restauration automatique + révocation)
         try {
-          const availablePurchases = await iap.getAvailablePurchases();
+          const revision = premiumEventRevisionRef.current;
+          const availablePurchases = await iap.getAvailablePurchases({
+            onlyIncludeActiveItemsIOS: true,
+            alsoPublishToEventListenerIOS: false,
+          });
+          // Ne pas écraser un achat confirmé pendant la requête de restauration.
+          if (!active || premiumEventRevisionRef.current !== revision) return;
+          const restorationRevision = ++premiumEventRevisionRef.current;
           if (availablePurchases && availablePurchases.length > 0) {
             let premiumPurchase: any = null;
             let subType: SubscriptionType = null;
@@ -460,25 +526,40 @@ export function IAPProvider({ children, onPremiumChange }: IAPProviderProps) {
 
             if (premiumPurchase && subType) {
               await savePremiumStatus(true, subType, new Date().toISOString());
+              if (
+                !active ||
+                premiumEventRevisionRef.current !== restorationRevision
+              )
+                return;
               setIsPremium(true);
               setSubscriptionType(subType);
-              onPremiumChange?.(true);
+              premiumChangeRef.current?.(true);
               console.log(
                 "[IAP] Premium actif via getAvailablePurchases:",
                 subType,
               );
             } else {
               await savePremiumStatus(false, null);
+              if (
+                !active ||
+                premiumEventRevisionRef.current !== restorationRevision
+              )
+                return;
               setIsPremium(false);
               setSubscriptionType(null);
-              onPremiumChange?.(false);
+              premiumChangeRef.current?.(false);
               console.log("[IAP] Aucun abonnement actif → Premium révoqué");
             }
           } else {
             await savePremiumStatus(false, null);
+            if (
+              !active ||
+              premiumEventRevisionRef.current !== restorationRevision
+            )
+              return;
             setIsPremium(false);
             setSubscriptionType(null);
-            onPremiumChange?.(false);
+            premiumChangeRef.current?.(false);
             console.log("[IAP] getAvailablePurchases vide → Premium révoqué");
           }
         } catch (restoreError) {
@@ -489,42 +570,58 @@ export function IAPProvider({ children, onPremiumChange }: IAPProviderProps) {
         }
       } catch (error) {
         console.warn("[IAP] Erreur initialisation IAP:", error);
-        setConnected(false);
+        if (active) setConnected(false);
       }
     };
 
     initIAP();
 
     return () => {
+      active = false;
+      purchaseEventsRef.current.cancelPurchase();
       purchaseUpdateSub?.remove();
       purchaseErrorSub?.remove();
-      iapModuleRef.current?.endConnection?.();
+      const iap = iapModuleRef.current;
+      iapModuleRef.current = null;
+      void Promise.resolve(iap?.endConnection?.()).catch((error) => {
+        console.warn("[IAP] Erreur fermeture connexion:", error);
+      });
     };
-  }, [platformSupported]);
+  }, [platformSupported, showIapAlert]);
 
   // Lancer l'achat d'un abonnement
   const purchaseSubscription = useCallback(
     async (type: SubscriptionType) => {
       if (!type) return;
+      if (
+        purchaseEventsRef.current.hasPendingPurchase() ||
+        restoringPurchasesRef.current
+      )
+        return;
 
       if (!connected || !iapModuleRef.current) {
-        Alert.alert(
+        showIapAlert(
           "Service indisponible",
           "Le service d'abonnement n'est pas disponible. Vérifiez votre connexion internet et réessayez.",
-          [{ text: "OK" }],
         );
         return;
       }
 
       if (isPremium) {
-        Alert.alert(
+        showIapAlert(
           "Déjà Premium",
           `Vous bénéficiez déjà d'un abonnement ${subscriptionType === "monthly" ? "mensuel" : "annuel"}. Gérez votre abonnement depuis les paramètres de votre compte ${Platform.OS === "ios" ? "Apple" : "Google Play"}.`,
-          [{ text: "OK" }],
         );
         return;
       }
 
+      const requestedProductId =
+        Platform.OS === "android"
+          ? IAP_PRODUCTS_ANDROID.PREMIUM
+          : type === "monthly"
+            ? IAP_PRODUCTS_IOS.PREMIUM_MONTHLY
+            : IAP_PRODUCTS_IOS.PREMIUM_YEARLY;
+      if (!purchaseEventsRef.current.beginPurchase(requestedProductId)) return;
       setPurchasing(true);
 
       try {
@@ -573,37 +670,46 @@ export function IAPProvider({ children, onPremiumChange }: IAPProviderProps) {
           });
         }
       } catch (error: any) {
+        purchaseEventsRef.current.cancelPurchase();
         console.error("[IAP] Purchase error:", error);
         if (
           error.code !== "E_USER_CANCELLED" &&
-          error.code !== "UserCancelled"
+          error.code !== "UserCancelled" &&
+          error.code !== "user-cancelled"
         ) {
-          Alert.alert(
+          showIapAlert(
             "Erreur",
             `Impossible de lancer l'abonnement. Veuillez réessayer.\n\nDétails: ${error.message || error.code}`,
-            [{ text: "OK" }],
           );
         }
         setPurchasing(false);
       }
     },
-    [connected, isPremium, subscriptionType, products],
+    [connected, isPremium, subscriptionType, products, showIapAlert],
   );
 
   // Restaurer les achats
   const restorePurchases = useCallback(async () => {
+    if (
+      restoringPurchasesRef.current ||
+      purchaseEventsRef.current.hasPendingPurchase()
+    )
+      return;
     if (!connected || !iapModuleRef.current) {
-      Alert.alert(
+      showIapAlert(
         "Service indisponible",
         "Le service d'abonnement n'est pas disponible. Vérifiez votre connexion internet.",
-        [{ text: "OK" }],
       );
       return;
     }
 
+    restoringPurchasesRef.current = true;
     try {
       const availablePurchases =
-        await iapModuleRef.current.getAvailablePurchases();
+        await iapModuleRef.current.getAvailablePurchases({
+          onlyIncludeActiveItemsIOS: true,
+          alsoPublishToEventListenerIOS: false,
+        });
       if (availablePurchases && availablePurchases.length > 0) {
         let premiumPurchase: any = null;
         let subType: SubscriptionType = null;
@@ -643,39 +749,41 @@ export function IAPProvider({ children, onPremiumChange }: IAPProviderProps) {
         }
 
         if (premiumPurchase && subType) {
+          // Une restauration automatique/cache plus ancienne ne peut plus révoquer
+          // cette confirmation manuelle reçue depuis le store.
+          const restorationRevision = ++premiumEventRevisionRef.current;
           await savePremiumStatus(true, subType, new Date().toISOString());
+          if (premiumEventRevisionRef.current !== restorationRevision) return;
           setIsPremium(true);
           setSubscriptionType(subType);
-          onPremiumChange?.(true);
+          premiumChangeRef.current?.(true);
 
-          Alert.alert(
+          showIapAlert(
             "Abonnement restauré",
             `Votre abonnement ${subType === "monthly" ? "mensuel" : "annuel"} a été restauré avec succès.`,
-            [{ text: "OK" }],
           );
         } else {
-          Alert.alert(
+          showIapAlert(
             "Aucun abonnement",
             "Aucun abonnement actif trouvé sur ce compte.",
-            [{ text: "OK" }],
           );
         }
       } else {
-        Alert.alert(
+        showIapAlert(
           "Aucun abonnement",
           "Aucun abonnement actif trouvé sur ce compte.",
-          [{ text: "OK" }],
         );
       }
     } catch (error) {
       console.error("[IAP] Restore error:", error);
-      Alert.alert(
+      showIapAlert(
         "Erreur",
         "Impossible de restaurer les abonnements. Veuillez réessayer.",
-        [{ text: "OK" }],
       );
+    } finally {
+      restoringPurchasesRef.current = false;
     }
-  }, [connected]);
+  }, [connected, showIapAlert]);
 
   const value: IAPContextType = {
     connected,

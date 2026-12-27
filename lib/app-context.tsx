@@ -122,6 +122,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const counterReadyPromiseRef = useRef<Promise<void> | null>(null);
   const [isPremium, setIsPremiumState] = useState(false);
   const [deviceId, setDeviceId] = useState<string | null>(null);
+  // L’IAP peut terminer sa restauration avant que getDeviceId() ait terminé.
+  // Conserver le dernier état détecté évite de perdre le sync true dans ce cas.
+  const pendingPremiumSyncRef = useRef<boolean | null>(null);
+  const premiumSyncInFlightRef = useRef(false);
+  const premiumStateRevisionRef = useRef(0);
 
   const remainingSearches = isPremium
     ? Infinity
@@ -132,16 +137,60 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const syncDeviceMutation = trpc.device.sync.useMutation();
   const incrementSearchMutation = trpc.device.incrementSearch.useMutation();
 
+  const flushPendingPremiumSync = useCallback(
+    async (id: string | null = deviceId) => {
+      const value = pendingPremiumSyncRef.current;
+      if (!id || value === null || premiumSyncInFlightRef.current) return;
+
+      premiumSyncInFlightRef.current = true;
+      try {
+        await syncDeviceMutation.mutateAsync({
+          deviceId: id,
+          isPremium: value,
+          allowDowngrade: true,
+        });
+
+        // Ne supprimer que la valeur effectivement envoyée : un nouvel état
+        // IAP peut avoir été reçu pendant l’appel réseau.
+        if (pendingPremiumSyncRef.current === value) {
+          pendingPremiumSyncRef.current = null;
+        }
+      } catch {
+        // Conserver la valeur en attente pour permettre une nouvelle tentative
+        // lorsqu’un nouvel événement IAP ou une nouvelle initialisation survient.
+      } finally {
+        premiumSyncInFlightRef.current = false;
+        if (pendingPremiumSyncRef.current !== null && pendingPremiumSyncRef.current !== value) {
+          void flushPendingPremiumSync(id);
+        }
+      }
+    },
+    [deviceId, syncDeviceMutation],
+  );
+
+  // Si IAP a répondu avant l’identifiant appareil, rejouer le statut dès que
+  // celui-ci devient disponible. allowDowngrade=true est volontaire ici : le
+  // statut vient d’une vérification Apple/Google et peut donc être false.
+  useEffect(() => {
+    if (deviceId && pendingPremiumSyncRef.current !== null) {
+      void flushPendingPremiumSync(deviceId);
+    }
+  }, [deviceId, flushPendingPremiumSync]);
+
   // Load initial data + synchronisation appareil au démarrage
   useEffect(() => {
     const initializeCounter = async () => {
+      const premiumRevision = premiumStateRevisionRef.current;
       const [s, sc, ip] = await Promise.all([
         getStock(),
         getSearchCount(),
         getIsPremium(),
       ]);
       setStock(s);
-      setIsPremiumState(ip);
+      // Ne pas remplacer une confirmation IAP arrivée pendant la lecture locale.
+      if (premiumStateRevisionRef.current === premiumRevision) {
+        setIsPremiumState(ip);
+      }
       const stats = await getStockStats();
       setStockStats(stats);
 
@@ -376,24 +425,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const setPremium = useCallback(
     async (value: boolean) => {
+      const premiumRevision = ++premiumStateRevisionRef.current;
+      // Toujours mémoriser le dernier état IAP, y compris lorsque deviceId n’est
+      // pas encore connu. Cela corrige la course IAP ↔ initialisation appareil.
+      pendingPremiumSyncRef.current = value;
       await setIsPremiumStorage(value);
+      if (premiumStateRevisionRef.current !== premiumRevision) return;
       setIsPremiumState(value);
-      // Synchroniser le statut Premium avec le serveur.
-      // allowDowngrade: true car c'est IAPProvider qui appelle setPremium après vérification
-      // réelle de l'abonnement — il peut donc rétrograder true→false si l'abonnement a expiré.
+
+      // Si l’identifiant est déjà disponible, synchroniser immédiatement. Sinon
+      // l’effet ci-dessus rejouera cette synchronisation dès qu’il le sera.
       if (deviceId) {
-        try {
-          await syncDeviceMutation.mutateAsync({
-            deviceId,
-            isPremium: value,
-            allowDowngrade: true,
-          });
-        } catch {
-          // Ignorer les erreurs réseau
-        }
+        await flushPendingPremiumSync(deviceId);
       }
     },
-    [deviceId, syncDeviceMutation],
+    [deviceId, flushPendingPremiumSync],
   );
 
   const resetDevelopmentSearchCount = useCallback(async () => {
