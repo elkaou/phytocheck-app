@@ -152,7 +152,7 @@ const riskPhrases: Record<string, RiskPhrase[]> = riskPhrasesData as Record<
 
 // Total count
 export const TOTAL_PRODUCTS = products.length;
-export const DB_UPDATE_DATE = "15/12/2026";
+export const DB_UPDATE_DATE = "23/12/2026";
 
 // Détermine si un produit est retiré, en se basant sur le champ etat
 // OU sur la dateRetrait si etat est vide (cas du CSV E-Phy où la colonne peut être absente)
