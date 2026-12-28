@@ -25,6 +25,7 @@ import { AppProvider, useApp } from "@/lib/app-context";
 import { IAPProvider } from "@/lib/iap-context";
 import { DataProvider } from "@/lib/data-context";
 import { AppUpdateChecker } from "@/components/app-update-checker";
+import { DeadlineNotificationSync } from "@/components/deadline-notification-sync";
 
 const DEFAULT_WEB_INSETS: EdgeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 const DEFAULT_WEB_FRAME: Rect = { x: 0, y: 0, width: 0, height: 0 };
@@ -129,11 +130,16 @@ export default function RootLayout() {
                       options={{ presentation: "card" }}
                     />
                     <Stack.Screen
+                      name="deadline-notifications"
+                      options={{ presentation: "card" }}
+                    />
+                    <Stack.Screen
                       name="scan"
                       options={{ presentation: "modal" }}
                     />
                     <Stack.Screen name="oauth/callback" />
                   </Stack>
+                  <DeadlineNotificationSync />
                   <StatusBar style="auto" />
                 </IAPBridge>
               </DataProvider>

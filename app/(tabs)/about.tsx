@@ -121,6 +121,28 @@ export default function AboutScreen() {
             <MaterialIcons name="chevron-right" size={24} color="#166534" />
           </Pressable>
 
+          <Pressable
+            style={({ pressed }) => [
+              styles.farmCulturesShortcut,
+              styles.notificationsShortcut,
+              pressed && { opacity: 0.85, transform: [{ scale: 0.98 }] },
+            ]}
+            onPress={() => router.push("/deadline-notifications")}
+            accessibilityRole="button"
+            accessibilityLabel="Régler les notifications d’échéance, fonctionnalité Premium"
+          >
+            <MaterialIcons name="notifications-active" size={24} color="#075985" />
+            <View style={styles.farmCulturesShortcutContent}>
+              <Text style={[styles.farmCulturesShortcutTitle, { color: "#075985" }]}>
+                Notifications d’échéance (Premium)
+              </Text>
+              <Text style={[styles.farmCulturesShortcutText, { color: "#0369A1" }]}>
+                Choisir quand être prévenu
+              </Text>
+            </View>
+            <MaterialIcons name="chevron-right" size={24} color="#075985" />
+          </Pressable>
+
           {/* Legal documents */}
           <Text style={styles.sectionTitle}>DOCUMENTS LÉGAUX</Text>
 
@@ -340,6 +362,10 @@ const styles = StyleSheet.create({
     backgroundColor: "#DCFCE7",
     borderWidth: 1,
     borderColor: "#86EFAC",
+  },
+  notificationsShortcut: {
+    backgroundColor: "#E0F2FE",
+    borderColor: "#7DD3FC",
   },
   farmCulturesShortcutContent: {
     flex: 1,

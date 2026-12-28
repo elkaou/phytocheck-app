@@ -36,7 +36,7 @@ export const ENTITLEMENT_LABELS: Record<EntitlementKey, string> = {
   unlimitedStock: "Stockage illimité",
   stockExport: "Export Excel, CSV ou PDF du stock",
   advancedFilters: "Filtres avancés par culture, fonction, statut ou échéance",
-  customAlerts: "Alertes personnalisées avant la fin d’utilisation",
+  customAlerts: "Notifications avant la fin d’utilisation, délai au choix",
   regulatoryAlerts: "Alertes lors d’une modification réglementaire",
 };
 

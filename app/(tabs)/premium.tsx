@@ -1,3 +1,6 @@
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { useRouter } from "expo-router";
+import { useState } from "react";
 import {
   ScrollView,
   Text,
@@ -16,6 +19,8 @@ import type { SubscriptionType } from "@/lib/iap-service";
 import { FREE_SEARCH_LIMIT, FREE_STOCK_LIMIT } from "@/lib/entitlements";
 
 export default function PremiumScreen() {
+  const router = useRouter();
+  const [selectedPlan, setSelectedPlan] = useState<"monthly" | "yearly">("yearly");
   const { isPremium: appIsPremium, setPremium } = useApp();
   const {
     connected,
@@ -47,6 +52,7 @@ export default function PremiumScreen() {
     ["Stock", `${FREE_STOCK_LIMIT} produits`, "Illimité"],
     ["Filtres avancés", "—", "Inclus"],
     ["Alertes réglementaires et échéances", "—", "Inclus"],
+    ["Notifications avant échéance, délai au choix", "—", "Inclus"],
     ["Export Excel, CSV ou PDF", "Bloqué", "Inclus"],
   ] as const;
 
@@ -133,6 +139,19 @@ export default function PremiumScreen() {
               illimitées, stock illimité, photos, filtres, alertes et exports.
             </Text>
           </View>
+          <Pressable
+            style={({ pressed }) => [
+              styles.notificationsButton,
+              pressed && { opacity: 0.8 },
+            ]}
+            onPress={() => router.push("/deadline-notifications")}
+            accessibilityRole="button"
+          >
+            <MaterialIcons name="notifications-active" size={22} color="#0a7ea4" />
+            <Text style={styles.notificationsButtonText}>
+              Régler les notifications d’échéance
+            </Text>
+          </Pressable>
           <Text style={styles.manageText}>
             Gérez votre abonnement depuis les paramètres de votre compte{" "}
             {Platform.OS === "ios" ? "Apple" : "Google Play"}.
@@ -192,13 +211,23 @@ export default function PremiumScreen() {
             <Pressable
               style={({ pressed }) => [
                 styles.subscriptionCard,
+                selectedPlan === "monthly" && styles.subscriptionCardSelected,
                 pressed && { opacity: 0.8 },
               ]}
-              onPress={() => handlePurchase("monthly")}
+              onPress={() => setSelectedPlan("monthly")}
               disabled={purchasing}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: selectedPlan === "monthly", disabled: purchasing }}
             >
               <View style={styles.subscriptionHeader}>
-                <Text style={styles.subscriptionTitle}>Mensuel</Text>
+                <View style={styles.subscriptionTitleRow}>
+                  <MaterialIcons
+                    name={selectedPlan === "monthly" ? "radio-button-checked" : "radio-button-unchecked"}
+                    size={24}
+                    color={selectedPlan === "monthly" ? "#0a7ea4" : "#687076"}
+                  />
+                  <Text style={styles.subscriptionTitle}>Mensuel</Text>
+                </View>
                 <Text style={styles.subscriptionPrice}>{monthlyPrice}</Text>
               </View>
               <Text style={styles.subscriptionDescription}>
@@ -210,17 +239,26 @@ export default function PremiumScreen() {
             <Pressable
               style={({ pressed }) => [
                 styles.subscriptionCard,
-                styles.subscriptionCardRecommended,
+                selectedPlan === "yearly" && styles.subscriptionCardSelected,
                 pressed && { opacity: 0.8 },
               ]}
-              onPress={() => handlePurchase("yearly")}
+              onPress={() => setSelectedPlan("yearly")}
               disabled={purchasing}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: selectedPlan === "yearly", disabled: purchasing }}
             >
               <View style={styles.recommendedBadge}>
                 <Text style={styles.recommendedText}>RECOMMANDÉ</Text>
               </View>
               <View style={styles.subscriptionHeader}>
-                <Text style={styles.subscriptionTitle}>Annuel</Text>
+                <View style={styles.subscriptionTitleRow}>
+                  <MaterialIcons
+                    name={selectedPlan === "yearly" ? "radio-button-checked" : "radio-button-unchecked"}
+                    size={24}
+                    color={selectedPlan === "yearly" ? "#0a7ea4" : "#687076"}
+                  />
+                  <Text style={styles.subscriptionTitle}>Annuel</Text>
+                </View>
                 <View style={{ alignItems: "flex-end" }}>
                   <Text style={styles.subscriptionPrice}>{yearlyPrice}</Text>
                   <Text style={styles.subscriptionPriceEquiv}>
@@ -242,11 +280,16 @@ export default function PremiumScreen() {
                 pressed && { transform: [{ scale: 0.97 }], opacity: 0.9 },
                 purchasing && styles.purchaseButtonDisabled,
               ]}
-              onPress={() => handlePurchase("monthly")}
+              onPress={() => handlePurchase(selectedPlan)}
               disabled={purchasing}
+              accessibilityRole="button"
             >
               <Text style={styles.purchaseButtonText}>
-                {purchasing ? "Traitement en cours..." : "Souscrire maintenant"}
+                {purchasing
+                  ? "Traitement en cours..."
+                  : selectedPlan === "yearly"
+                    ? `Souscrire l’annuel${yearlyAmount !== null ? ` — ${yearlyPrice} / an` : ""}`
+                    : `Souscrire le mensuel${monthlyAmount !== null ? ` — ${monthlyPrice} / mois` : ""}`}
               </Text>
             </Pressable>
 
@@ -397,9 +440,14 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: "#E5E7EB",
   },
-  subscriptionCardRecommended: {
+  subscriptionCardSelected: {
     borderColor: "#F97316",
-    position: "relative",
+    backgroundColor: "#F0F9FF",
+  },
+  subscriptionTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
   },
   recommendedBadge: {
     position: "absolute",
@@ -452,7 +500,8 @@ const styles = StyleSheet.create({
     color: "#687076",
   },
   purchaseButton: {
-    backgroundColor: "#0a7ea4",
+    // Le fond de l’écran est bleu : un bouton bleu y serait invisible.
+    backgroundColor: "#C2410C",
     paddingVertical: 16,
     borderRadius: 12,
     alignItems: "center",
@@ -473,7 +522,7 @@ const styles = StyleSheet.create({
   },
   restoreText: {
     fontSize: 16,
-    color: "#0a7ea4",
+    color: "#ffffff",
     fontWeight: "500",
   },
   legalSection: {
@@ -513,6 +562,21 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: "#687076",
     textAlign: "center",
+  },
+  notificationsButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    backgroundColor: "#ffffff",
+    borderRadius: 12,
+    paddingVertical: 14,
+    marginBottom: 24,
+  },
+  notificationsButtonText: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: "#0a7ea4",
   },
   manageText: {
     fontSize: 14,

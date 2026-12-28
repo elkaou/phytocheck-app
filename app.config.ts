@@ -96,6 +96,13 @@ const config: ExpoConfig = {
     "expo-iap",
     "./plugins/with-optional-screen-orientations",
     [
+      "expo-notifications",
+      {
+        icon: "./assets/images/notification-icon.png",
+        color: "#0a7ea4",
+      },
+    ],
+    [
       "expo-camera",
       {
         cameraPermission:
