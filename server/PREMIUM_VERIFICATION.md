@@ -21,7 +21,7 @@ déclaration de l'application.
 1. Déployer sans `PREMIUM_VERIFICATION`. Les plafonds d'analyse de photos
    s'appliquent aussitôt ; toutes les versions de l'app continuent de marcher.
 2. Publier la version de l'app qui transmet la preuve (1.5.0).
-3. Surveiller les lignes `[Premium]` des journaux. `inactive` : preuve refusée
+3. Surveiller les lignes `[Premium]` des journaux. `active` : abonnement confirmé. `inactive` : preuve refusée
    par le store. `unavailable` : contrôle impossible, à corriger d'abord
    (`google_not_configured`, `google_401`, `google_403`…).
 4. Quand presque tous les abonnés ont la nouvelle version, définir

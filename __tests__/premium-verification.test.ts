@@ -146,6 +146,7 @@ describe("abonnement Google Play", () => {
     google = { status: 404, body: {} };
     await verifyPremiumProof({ ...android, token: "jeton-secret" });
     expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain("jeton-secret");
+    expect(vi.mocked(console.log).mock.calls).toEqual([[expect.stringMatching(/^\[Premium\] android active jusqu'au \d{4}-/)]]);
   });
 });
 
