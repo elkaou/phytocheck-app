@@ -165,7 +165,9 @@ export async function verifyPremiumProof(proof: PremiumProof): Promise<PremiumCh
       until: check.status === "active" ? Math.min(check.expiresAt, now + ACTIVE_CACHE_MS) : now + INACTIVE_CACHE_MS,
     });
   }
-  if (check.status !== "active") {
+  if (check.status === "active") {
+    console.log(`[Premium] ${proof.platform} active jusqu'au ${new Date(check.expiresAt).toISOString()}`);
+  } else {
     console.warn(`[Premium] ${proof.platform} ${check.status} ${check.reason} enforce=${isPremiumEnforced()}`);
   }
   return check;
