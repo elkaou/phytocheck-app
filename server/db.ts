@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { InsertUser, users, devices, Device } from "../drizzle/schema";
@@ -21,6 +21,24 @@ export async function getDb() {
     }
   }
   return _db;
+}
+
+/**
+ * Ajoute la colonne du compteur mensuel si elle manque. Sans elle, toutes les
+ * requêtes sur devices échouent et le serveur ne compte plus rien.
+ * Sans effet si la colonne existe déjà.
+ */
+export async function ensureDeviceSchema(): Promise<void> {
+  const db = await getDb();
+  if (!db) return;
+  try {
+    await db.execute(
+      sql`ALTER TABLE "devices" ADD COLUMN IF NOT EXISTS "searchPeriod" varchar(7) NOT NULL DEFAULT '1970-01'`,
+    );
+    console.log("[Database] Structure de devices à jour");
+  } catch (error) {
+    console.error("[Database] ensureDeviceSchema error:", error);
+  }
 }
 
 export async function upsertUser(user: InsertUser): Promise<void> {
