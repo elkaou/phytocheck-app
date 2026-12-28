@@ -660,7 +660,8 @@ def update_manifest(update_date_str, products_count, risks_count, usages_count=N
 
     # Le dépôt phytocheck-data contient aussi les métadonnées Article 53,
     # produites par un workflow indépendant. Une actualisation E-Phy ne doit
-    # jamais les effacer lorsqu'elle régénère le manifest commun.
+    # jamais les effacer lorsqu'elle régénère le manifest commun, ni les
+    # remplacer par la copie locale plus ancienne : la plus récente l'emporte.
     emergency_authorizations = None
     usage_supplements = None
     manifest_candidates = [local_manifest, *MANIFEST_SEARCH_PATHS]
@@ -668,9 +669,13 @@ def update_manifest(update_date_str, products_count, risks_count, usages_count=N
         if not candidate.exists():
             continue
         try:
-            previous_manifest = json.loads(candidate.read_text(encoding="utf-8"))
+            previous_manifest = json.loads(candidate.read_text(encoding="utf-8-sig"))
             emergency = previous_manifest.get("emergency_authorizations")
-            if emergency_authorizations is None and isinstance(emergency, dict):
+            # Horodatages ISO 8601 UTC : l'ordre alphabétique est chronologique.
+            if isinstance(emergency, dict) and (
+                emergency_authorizations is None
+                or str(emergency.get("updated_at") or "") > str(emergency_authorizations.get("updated_at") or "")
+            ):
                 emergency_authorizations = emergency
             supplements = previous_manifest.get("usage_supplements")
             if usage_supplements is None and isinstance(supplements, list):

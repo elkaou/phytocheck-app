@@ -80,6 +80,28 @@ class UpdateManifestTests(unittest.TestCase):
                 self.assertEqual(manifest["usages_count"], 18556)
                 self.assertEqual(manifest["emergency_authorizations"], emergency)
 
+    def test_keeps_the_most_recent_article_53_metadata(self):
+        older = {"updated_at": "2026-11-30T16:53:40Z", "count": 72}
+        newer = {"updated_at": "2026-12-23T12:17:14Z", "count": 76}
+        for local, remote in ((older, newer), (newer, older)):
+            with self.subTest(local=local), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                local_manifest = root / "assets/data/manifest.json"
+                local_manifest.parent.mkdir(parents=True)
+                remote_manifest = root / "remote-manifest.json"
+                local_manifest.write_text(json.dumps({"emergency_authorizations": local}), encoding="utf-8")
+                # Certains exports Windows ajoutent un BOM UTF-8.
+                remote_manifest.write_text(json.dumps({"emergency_authorizations": remote}), encoding="utf-8-sig")
+                previous_root, previous_paths = converter.PROJECT_ROOT, converter.MANIFEST_SEARCH_PATHS
+                try:
+                    converter.PROJECT_ROOT, converter.MANIFEST_SEARCH_PATHS = root, [remote_manifest]
+                    converter.update_manifest("28/12/2026", 0, 0, 0)
+                finally:
+                    converter.PROJECT_ROOT, converter.MANIFEST_SEARCH_PATHS = previous_root, previous_paths
+                for path in (local_manifest, remote_manifest):
+                    manifest = json.loads(path.read_text(encoding="utf-8"))
+                    self.assertEqual(manifest["emergency_authorizations"], newer)
+
     def test_preserves_line_supplements_and_hashes_in_local_and_remote_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
