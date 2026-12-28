@@ -7,6 +7,9 @@ import { publicProcedure, router } from "./_core/trpc";
 import { storagePut } from "./storage";
 import { syncDevice, incrementDeviceSearch } from "./db";
 import { parseInventoryOcrResponse } from "./inventory-ocr";
+import { premiumProofSchema } from "../shared/premium";
+import { checkPhotoAccess } from "./photo-access";
+import { decidePremium } from "./premium-verification";
 
 const FREE_SEARCH_LIMIT = 50;
 
@@ -28,9 +31,19 @@ export const appRouter = router({
     .input(
       z.object({
         imageUrl: z.string().url(),
+        proof: premiumProofSchema.optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      const refusal = await checkPhotoAccess(ctx.req, input.proof);
+      if (refusal) {
+        return {
+          success: false,
+          data: { productName: "", amm: "", function: "" },
+          error: refusal,
+          raw: "",
+        };
+      }
       try {
         console.log("[analyzeLabel] Starting OCR analysis, imageUrl length:", input.imageUrl.length);
 
@@ -223,9 +236,14 @@ ATTENTION :
     .input(
       z.object({
         imageUrl: z.string().url(),
+        proof: premiumProofSchema.optional(),
       }),
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      const refusal = await checkPhotoAccess(ctx.req, input.proof);
+      if (refusal) {
+        return { success: false, data: { containers: [] }, error: refusal };
+      }
       try {
         console.log(
           "[analyzeInventoryPhoto] Starting multi-container analysis, imageUrl length:",
@@ -333,16 +351,20 @@ ATTENTION :
           // allowDowngrade: si false, ne rétrograde pas isPremium true→false en base.
           // Mettre false au démarrage de l'app, true quand IAPProvider confirme l'expiration.
           allowDowngrade: z.boolean().default(true),
+          proof: premiumProofSchema.optional(),
         })
       )
       .mutation(async ({ input }) => {
-        const device = await syncDevice(input.deviceId, input.isPremium, input.allowDowngrade);
+        const { isPremium, revoked } = await decidePremium(input.isPremium, input.proof);
+        const device = await syncDevice(input.deviceId, isPremium, input.allowDowngrade);
         if (!device) {
-          return { searchCount: 0, isPremium: input.isPremium, offline: true };
+          return { searchCount: 0, isPremium, revoked, offline: true };
         }
         return {
           searchCount: device.searchCount,
           isPremium: device.isPremium,
+          /** L'app doit retirer Premium : le store a démenti l'abonnement. */
+          revoked,
           offline: false,
         };
       }),
@@ -361,9 +383,8 @@ ATTENTION :
         })
       )
       .mutation(async ({ input }) => {
-        if (input.isPremium) {
-          return { allowed: true, searchCount: -1 };
-        }
+        // input.isPremium n'est qu'une déclaration : seul le statut enregistré
+        // en base, issu de device.sync, lève la limite.
         const result = await incrementDeviceSearch(input.deviceId, FREE_SEARCH_LIMIT, input.amount);
         return result;
       }),
