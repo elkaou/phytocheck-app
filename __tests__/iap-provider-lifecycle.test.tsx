@@ -315,6 +315,24 @@ describe("callbacks réels des providers IAP/App — React/native/réseau isolé
     expect(mocks.sync.mutateAsync).toHaveBeenCalledWith({ deviceId: "device-current", isPremium: true, allowDowngrade: true });
   });
 
+  it("transmet la preuve d’achat au serveur et retire Premium si le store la dément", async () => {
+    mocks.getAvailablePurchases.mockResolvedValue([purchase({ purchaseToken: "transaction-signee" })]);
+    const app = startApp();
+    await vi.waitFor(() => expect(app.render().deviceId).toBe("device-current"));
+    const iap = startIap(vi.fn((value: boolean) => void app.render().setPremium(value)));
+    await readyIap(iap);
+    await vi.waitFor(() => expect(mocks.sync.mutateAsync).toHaveBeenCalledWith({
+      deviceId: "device-current", isPremium: true, allowDowngrade: true,
+      proof: { platform: "ios", token: "transaction-signee" },
+    }));
+    expect(app.render().isPremium).toBe(true);
+
+    mocks.sync.mutateAsync.mockResolvedValue({ searchCount: 7, offline: false, revoked: true });
+    await app.render().setPremium(true);
+    expect(app.render().isPremium).toBe(false);
+    expect(mocks.storage.get("phytocheck_is_premium")).toBe("false");
+  });
+
   it("le listener d’annulation user-cancelled n’alerte pas et termine purchasing", async () => {
     const iap = startIap();
     await readyIap(iap);

@@ -32,6 +32,7 @@ import {
   IapPurchaseEventCoordinator,
   getIapTransactionKey,
 } from "./iap-purchase-events";
+import { rememberPremiumProof } from "./premium-proof";
 
 // Types
 interface IAPProduct {
@@ -228,6 +229,7 @@ export function IAPProvider({ children, onPremiumChange }: IAPProviderProps) {
                     return;
                   setIsPremium(true);
                   setSubscriptionType(subType);
+                  rememberPremiumProof(purchase);
                   // Ne pas retarder finishTransaction sur une requête Render.
                   // AppProvider conserve les synchronisations en attente.
                   void Promise.resolve(premiumChangeRef.current?.(true)).catch(
@@ -533,6 +535,7 @@ export function IAPProvider({ children, onPremiumChange }: IAPProviderProps) {
                 return;
               setIsPremium(true);
               setSubscriptionType(subType);
+              rememberPremiumProof(premiumPurchase);
               premiumChangeRef.current?.(true);
               console.log(
                 "[IAP] Premium actif via getAvailablePurchases:",
@@ -547,6 +550,7 @@ export function IAPProvider({ children, onPremiumChange }: IAPProviderProps) {
                 return;
               setIsPremium(false);
               setSubscriptionType(null);
+              rememberPremiumProof(null);
               premiumChangeRef.current?.(false);
               console.log("[IAP] Aucun abonnement actif → Premium révoqué");
             }
@@ -559,6 +563,7 @@ export function IAPProvider({ children, onPremiumChange }: IAPProviderProps) {
               return;
             setIsPremium(false);
             setSubscriptionType(null);
+            rememberPremiumProof(null);
             premiumChangeRef.current?.(false);
             console.log("[IAP] getAvailablePurchases vide → Premium révoqué");
           }
@@ -756,6 +761,7 @@ export function IAPProvider({ children, onPremiumChange }: IAPProviderProps) {
           if (premiumEventRevisionRef.current !== restorationRevision) return;
           setIsPremium(true);
           setSubscriptionType(subType);
+          rememberPremiumProof(premiumPurchase);
           premiumChangeRef.current?.(true);
 
           showIapAlert(

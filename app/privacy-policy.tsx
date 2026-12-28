@@ -7,7 +7,7 @@ export default function PrivacyPolicyScreen() {
   return (
     <LegalDocumentScreen document={LEGAL_DOCUMENTS.privacy}>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator>
-        <Text style={styles.updateDate}>Version intégrée — dernière mise à jour : 14 novembre 2026</Text>
+        <Text style={styles.updateDate}>Version intégrée — dernière mise à jour : 28 décembre 2026</Text>
 
         <Text style={styles.sectionTitle}>Introduction</Text>
         <Text style={styles.paragraph}>
@@ -16,7 +16,7 @@ export default function PrivacyPolicyScreen() {
 
         <Text style={styles.sectionTitle}>Compte utilisateur</Text>
         <Text style={styles.paragraph}>
-          PhytoCheck ne propose pas de parcours de création de compte utilisateur dans l&apos;application mobile. L&apos;utilisation courante ne nécessite donc pas de renseigner un nom, une adresse e-mail ou un mot de passe. Les abonnements Premium sont gérés par Google Play Billing ou par Apple selon la plateforme ; PhytoCheck ne collecte ni ne stocke les données bancaires utilisées par ces plateformes.
+          PhytoCheck ne propose pas de parcours de création de compte utilisateur dans l&apos;application mobile. L&apos;utilisation courante ne nécessite donc pas de renseigner un nom, une adresse e-mail ou un mot de passe. Les abonnements Premium sont gérés par Google Play Billing ou par Apple selon la plateforme ; PhytoCheck ne collecte ni ne stocke les données bancaires utilisées par ces plateformes. Pour vérifier qu&apos;un abonnement est valide, l&apos;application transmet au serveur PhytoCheck la preuve d&apos;achat remise par Google Play ou Apple ; elle est contrôlée, au besoin auprès de Google, et n&apos;est pas enregistrée dans la base de données.
         </Text>
 
         <Text style={styles.sectionTitle}>Données collectées</Text>

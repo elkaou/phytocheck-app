@@ -38,6 +38,7 @@ import {
 } from "./emergency-stock-check";
 import type { EmergencyAuthorization } from "./emergency-authorizations";
 import { trpc } from "./trpc";
+import { getPremiumProof } from "./premium-proof";
 
 interface AppContextType {
   stock: StockItem[];
@@ -144,11 +145,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       premiumSyncInFlightRef.current = true;
       try {
-        await syncDeviceMutation.mutateAsync({
+        const revision = premiumStateRevisionRef.current;
+        const result = await syncDeviceMutation.mutateAsync({
           deviceId: id,
           isPremium: value,
           allowDowngrade: true,
+          proof: value ? getPremiumProof() : undefined,
         });
+
+        // Apple ou Google a démenti l'abonnement : retirer l'accès. Une panne
+        // ou un serveur injoignable ne passe jamais ici.
+        if (result.revoked && premiumStateRevisionRef.current === revision) {
+          premiumStateRevisionRef.current += 1;
+          await setIsPremiumStorage(false);
+          setIsPremiumState(false);
+        }
 
         // Ne supprimer que la valeur effectivement envoyée : un nouvel état
         // IAP peut avoir été reçu pendant l’appel réseau.

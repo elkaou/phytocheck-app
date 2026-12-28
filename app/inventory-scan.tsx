@@ -39,6 +39,8 @@ import {
   countAutomaticInventorySearches,
 } from "@/lib/inventory-scan-utils";
 import { trpc } from "@/lib/trpc";
+import { getPremiumProof } from "@/lib/premium-proof";
+import { PHOTO_PREMIUM_REQUIRED, PHOTO_QUOTA_EXCEEDED } from "@/shared/premium";
 
 export default function InventoryScanScreen() {
   const router = useRouter();
@@ -111,8 +113,20 @@ export default function InventoryScanScreen() {
         setStatusText("Identification des bidons visibles...");
         const request = {
           imageUrl: `data:image/jpeg;base64,${base64}`,
+          proof: getPremiumProof(),
         };
         let result = await analyzeMutation.mutateAsync(request);
+
+        if (result.error === PHOTO_PREMIUM_REQUIRED || result.error === PHOTO_QUOTA_EXCEEDED) {
+          const quotaReached = result.error === PHOTO_QUOTA_EXCEEDED;
+          Alert.alert(
+            quotaReached ? "Limite quotidienne atteinte" : "Abonnement non confirmé",
+            quotaReached
+              ? "Le nombre maximal d’analyses de photos est atteint pour aujourd’hui. Réessayez demain ou utilisez la recherche manuelle."
+              : "Votre abonnement Premium n’a pas pu être vérifié. Ouvrez l’écran Premium, touchez « Restaurer mes achats », puis réessayez.",
+          );
+          return;
+        }
 
         // Une réponse vide peut être un échec ponctuel du modèle ou du réseau,
         // et ne signifie pas forcément que la photo est floue. Une seule seconde

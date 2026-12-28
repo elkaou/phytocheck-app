@@ -28,7 +28,7 @@ describe("sources et dates des documents légaux", () => {
 
   it("affiche la date de révision propre à chaque document", () => {
     for (const file of legalFiles) {
-      expect(readProjectFile(file), file).toMatch(/(?:9 octobre|14 novembre) 2026/i);
+      expect(readProjectFile(file), file).toMatch(/\d{1,2} (?:octobre|novembre|décembre) 2026/i);
     }
   });
 

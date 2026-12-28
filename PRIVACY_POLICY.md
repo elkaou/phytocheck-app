@@ -1,6 +1,6 @@
 # Politique de confidentialité de PhytoCheck
 
-**Dernière mise à jour : 14 novembre 2026**
+**Dernière mise à jour : 28 décembre 2026**
 
 ## Introduction
 
@@ -62,7 +62,7 @@ PhytoCheck traite ces données pour :
 
 Les données techniques nécessaires au compteur et les demandes d'analyse photo sont transmises à l'infrastructure serveur de PhytoCheck hébergée par Render. Render agit comme prestataire technique pour l'hébergement et le traitement des requêtes au nom de PhytoCheck ; ces données ne sont pas vendues ni utilisées par PhytoCheck à des fins publicitaires.
 
-Les paiements et la gestion des abonnements sont traités par Google Play ou Apple selon la plateforme. PhytoCheck ne reçoit pas les numéros de carte bancaire.
+Les paiements et la gestion des abonnements sont traités par Google Play ou Apple selon la plateforme. PhytoCheck ne reçoit pas les numéros de carte bancaire. Pour vérifier qu'un abonnement est valide, l'application transmet au serveur PhytoCheck la preuve d'achat remise par Google Play ou Apple ; elle est contrôlée, au besoin auprès de Google, et n'est pas enregistrée dans la base de données.
 
 PhytoCheck ne vend pas les données et ne les partage pas avec des tiers à des fins de publicité ou de profilage.
 

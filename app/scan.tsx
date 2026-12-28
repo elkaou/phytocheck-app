@@ -19,6 +19,8 @@ import { searchProducts } from "@/lib/product-service";
 import { useApp } from "@/lib/app-context";
 import { useData } from "@/lib/data-context";
 import { trpc } from "@/lib/trpc";
+import { getPremiumProof } from "@/lib/premium-proof";
+import { PHOTO_PREMIUM_REQUIRED, PHOTO_QUOTA_EXCEEDED } from "@/shared/premium";
 
 export default function ScanScreen() {
   const router = useRouter();
@@ -97,8 +99,20 @@ export default function ScanScreen() {
         console.log("[Scan] Calling analyzeMutation.mutateAsync...");
         const result = await analyzeMutation.mutateAsync({
           imageUrl: imageUrl,
+          proof: getPremiumProof(),
         });
         console.log("[Scan] Server response:", result);
+
+        if (result.error === PHOTO_PREMIUM_REQUIRED || result.error === PHOTO_QUOTA_EXCEEDED) {
+          const quotaReached = result.error === PHOTO_QUOTA_EXCEEDED;
+          Alert.alert(
+            quotaReached ? "Limite quotidienne atteinte" : "Abonnement non confirmé",
+            quotaReached
+              ? "Le nombre maximal d’analyses de photos est atteint pour aujourd’hui. Réessayez demain ou utilisez la recherche manuelle."
+              : "Votre abonnement Premium n’a pas pu être vérifié. Ouvrez l’écran Premium, touchez « Restaurer mes achats », puis réessayez.",
+          );
+          return;
+        }
 
         if (result.success && result.data && (result.data.productName || result.data.amm)) {
           let searchQuery = result.data.productName || result.data.amm || "";
