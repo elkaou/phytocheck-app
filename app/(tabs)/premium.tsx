@@ -48,8 +48,6 @@ export default function PremiumScreen() {
     ["Filtres avancés", "—", "Inclus"],
     ["Alertes réglementaires et échéances", "—", "Inclus"],
     ["Export Excel, CSV ou PDF", "Bloqué", "Inclus"],
-    ["Synchronisation et sauvegarde cloud", "—", "Inclus"],
-    ["Accès prioritaire aux nouvelles données", "—", "Inclus"],
   ] as const;
 
   const annualEquivalent = monthlyAmount !== null ? monthlyAmount * 12 : null;

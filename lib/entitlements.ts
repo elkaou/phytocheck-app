@@ -18,10 +18,7 @@ export type EntitlementKey =
   | "stockExport"
   | "advancedFilters"
   | "customAlerts"
-  | "regulatoryAlerts"
-  | "multiDeviceSync"
-  | "cloudBackup"
-  | "priorityData";
+  | "regulatoryAlerts";
 
 export const ENTITLEMENT_LABELS: Record<EntitlementKey, string> = {
   manualSearch: "Recherche manuelle par produit ou numéro AMM",
@@ -41,9 +38,6 @@ export const ENTITLEMENT_LABELS: Record<EntitlementKey, string> = {
   advancedFilters: "Filtres avancés par culture, fonction, statut ou échéance",
   customAlerts: "Alertes personnalisées avant la fin d’utilisation",
   regulatoryAlerts: "Alertes lors d’une modification réglementaire",
-  multiDeviceSync: "Synchronisation du stock entre appareils",
-  cloudBackup: "Sauvegarde cloud",
-  priorityData: "Accès prioritaire aux nouvelles données",
 };
 
 export const FREE_ENTITLEMENTS: readonly EntitlementKey[] = [
@@ -68,9 +62,6 @@ export const PREMIUM_ENTITLEMENTS: readonly EntitlementKey[] = [
   "advancedFilters",
   "customAlerts",
   "regulatoryAlerts",
-  "multiDeviceSync",
-  "cloudBackup",
-  "priorityData",
 ];
 
 export function hasEntitlement(
