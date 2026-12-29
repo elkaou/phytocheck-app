@@ -139,6 +139,9 @@ const config: ExpoConfig = {
           buildArchs: ["armeabi-v7a", "arm64-v8a"],
           enableMinifyInReleaseBuilds: true,
           enableShrinkResourcesInReleaseBuilds: true,
+          // expo-notifications fournit cette règle sans l'appliquer. Sans elle, R8
+          // retire l'enregistrement des notifications et leur programmation échoue.
+          extraProguardRules: "-keep class expo.modules.notifications.** { *; }",
           minSdkVersion: 24,
           kotlinVersion: "2.2.0",
         },

@@ -35,7 +35,8 @@ export default function DeadlineNotificationsScreen() {
     try {
       setResult(await syncDeadlineNotifications(products, usages));
       setError(false);
-    } catch {
+    } catch (cause) {
+      console.warn("Notifications d’échéance impossibles à programmer:", cause);
       setError(true);
     }
   }, [products, usages]);
