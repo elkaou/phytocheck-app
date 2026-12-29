@@ -119,58 +119,66 @@ export default function PremiumScreen() {
   if (isPremium) {
     return (
       <ScreenContainer containerClassName="bg-primary">
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>PhytoCheck Premium</Text>
-          <Text style={styles.headerSubtitle}>
-            Abonnement {subscriptionType === "monthly" ? "mensuel" : "annuel"}{" "}
-            actif
-          </Text>
-        </View>
-        <View style={styles.content}>
-          <View style={styles.activeCard}>
-            <IconSymbol
-              name="checkmark.circle.fill"
-              size={48}
-              color="#22C55E"
-            />
-            <Text style={styles.activeTitle}>Premium actif</Text>
-            <Text style={styles.activeSubtitle}>
-              Toutes les fonctions Premium sont disponibles : recherches
-              illimitées, stock illimité, photos, filtres, alertes et exports.
+        <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
+          <View style={styles.header}>
+            <Text style={styles.headerTitle}>PhytoCheck Premium</Text>
+            <Text style={styles.headerSubtitle}>
+              Abonnement {subscriptionType === "monthly" ? "mensuel" : "annuel"}{" "}
+              actif
             </Text>
           </View>
-          <Pressable
-            style={({ pressed }) => [
-              styles.notificationsButton,
-              pressed && { opacity: 0.8 },
-            ]}
-            onPress={() => router.push("/deadline-notifications")}
-            accessibilityRole="button"
-          >
-            <MaterialIcons name="notifications-active" size={22} color="#0a7ea4" />
-            <Text style={styles.notificationsButtonText}>
-              Régler les notifications d’échéance
-            </Text>
-          </Pressable>
-          <Text style={styles.manageText}>
-            Gérez votre abonnement depuis les paramètres de votre compte{" "}
-            {Platform.OS === "ios" ? "Apple" : "Google Play"}.
-          </Text>
-          {/* Bouton de désactivation uniquement en mode test (web) */}
-          {!platformSupported && (
+          <View style={styles.content}>
+            <View style={styles.activeCard}>
+              <IconSymbol
+                name="checkmark.circle.fill"
+                size={48}
+                color="#22C55E"
+              />
+              <Text style={styles.activeTitle}>Premium actif</Text>
+              <Text style={styles.activeSubtitle}>
+                Toutes les fonctions Premium sont disponibles : recherches
+                illimitées, stock illimité, photos, filtres, alertes et exports.
+              </Text>
+            </View>
             <Pressable
               style={({ pressed }) => [
-                styles.deactivateButton,
-                pressed && { opacity: 0.7 },
+                styles.notificationsButton,
+                pressed && { opacity: 0.8 },
               ]}
-              onPress={() => setPremium(false)}
+              onPress={() => router.push("/deadline-notifications")}
+              accessibilityRole="button"
             >
-              <Text style={styles.deactivateText}>
-                Désactiver Premium (test)
-              </Text>
+              <MaterialIcons name="notifications-active" size={24} color="#0a7ea4" />
+              <View style={styles.notificationsButtonContent}>
+                <Text style={styles.notificationsButtonText}>
+                  Notifications d’échéance
+                </Text>
+                <Text style={styles.notificationsButtonSubtext}>
+                  Choisir quand être prévenu
+                </Text>
+              </View>
+              <MaterialIcons name="chevron-right" size={24} color="#0a7ea4" />
             </Pressable>
-          )}
-        </View>
+            <Text style={styles.manageText}>
+              Gérez votre abonnement depuis les paramètres de votre compte{" "}
+              {Platform.OS === "ios" ? "Apple" : "Google Play"}.
+            </Text>
+            {/* Bouton de désactivation uniquement en mode test (web) */}
+            {!platformSupported && (
+              <Pressable
+                style={({ pressed }) => [
+                  styles.deactivateButton,
+                  pressed && { opacity: 0.7 },
+                ]}
+                onPress={() => setPremium(false)}
+              >
+                <Text style={styles.deactivateText}>
+                  Désactiver Premium (test)
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        </ScrollView>
       </ScreenContainer>
     );
   }
@@ -592,12 +600,20 @@ const styles = StyleSheet.create({
   notificationsButton: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
+    gap: 14,
     backgroundColor: "#ffffff",
-    borderRadius: 12,
-    paddingVertical: 14,
+    borderRadius: 16,
+    paddingVertical: 16,
+    paddingHorizontal: 18,
     marginBottom: 24,
+  },
+  notificationsButtonContent: {
+    flex: 1,
+  },
+  notificationsButtonSubtext: {
+    fontSize: 14,
+    color: "#687076",
+    marginTop: 2,
   },
   notificationsButtonText: {
     fontSize: 16,
