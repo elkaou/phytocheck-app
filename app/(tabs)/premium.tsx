@@ -175,6 +175,11 @@ export default function PremiumScreen() {
     );
   }
 
+  const purchasePriceLabel =
+    selectedPlan === "yearly"
+      ? yearlyAmount !== null && `${yearlyPrice} par an`
+      : monthlyAmount !== null && `${monthlyPrice} par mois`;
+
   return (
     <ScreenContainer containerClassName="bg-primary">
       <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
@@ -288,9 +293,12 @@ export default function PremiumScreen() {
                 {purchasing
                   ? "Traitement en cours..."
                   : selectedPlan === "yearly"
-                    ? `Souscrire l’annuel${yearlyAmount !== null ? ` — ${yearlyPrice} / an` : ""}`
-                    : `Souscrire le mensuel${monthlyAmount !== null ? ` — ${monthlyPrice} / mois` : ""}`}
+                    ? "Souscrire l’annuel"
+                    : "Souscrire le mensuel"}
               </Text>
+              {!purchasing && purchasePriceLabel && (
+                <Text style={styles.purchaseButtonPrice}>{purchasePriceLabel}</Text>
+              )}
             </Pressable>
 
             {/* Restore button */}
@@ -502,19 +510,37 @@ const styles = StyleSheet.create({
   purchaseButton: {
     // Le fond de l’écran est bleu : un bouton bleu y serait invisible.
     backgroundColor: "#C2410C",
-    paddingVertical: 16,
-    borderRadius: 12,
+    minHeight: 64,
+    paddingVertical: 12,
+    paddingHorizontal: 28,
+    borderRadius: 999,
+    borderWidth: 2,
+    borderColor: "#ffffff",
     alignItems: "center",
-    marginTop: 8,
+    justifyContent: "center",
+    marginTop: 12,
     marginBottom: 16,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+    elevation: 6,
   },
   purchaseButtonDisabled: {
     opacity: 0.6,
   },
   purchaseButtonText: {
-    fontSize: 18,
-    fontWeight: "600",
+    fontSize: 20,
+    fontWeight: "bold",
     color: "#ffffff",
+    textAlign: "center",
+  },
+  purchaseButtonPrice: {
+    fontSize: 15,
+    fontWeight: "500",
+    color: "#ffffff",
+    textAlign: "center",
+    marginTop: 2,
   },
   restoreButton: {
     paddingVertical: 12,
