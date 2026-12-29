@@ -19,6 +19,7 @@ import {
   getClassificationColor,
   getClassificationLabel,
   getCommercialNameType,
+  moveStockItemsFirst,
   searchByExactSubstances,
   type ClassifiedProduct,
 } from "@/lib/product-service";
@@ -214,11 +215,15 @@ export default function ActiveSubstancesScreen() {
 
   const sortedResults = useMemo(
     () =>
-      results.filter((product) => regulatoryMetadataByAmm.get(product.amm)?.group).sort(
-        (left, right) =>
-          displayedNameCollator.compare(left.matchedName || left.nom, right.matchedName || right.nom),
+      moveStockItemsFirst(
+        results.filter((product) => regulatoryMetadataByAmm.get(product.amm)?.group).sort(
+          (left, right) =>
+            displayedNameCollator.compare(left.matchedName || left.nom, right.matchedName || right.nom),
+        ),
+        stock,
+        (product) => product,
       ),
-    [results, regulatoryMetadataByAmm],
+    [results, regulatoryMetadataByAmm, stock],
   );
   const visibleResults = useMemo(
     () => sortedResults.slice(0, visibleCount),

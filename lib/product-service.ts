@@ -453,6 +453,20 @@ export function sortProductsWithStockItemsFirst(
   });
 }
 
+/** Remonte les noms commerciaux en stock, sans changer l'ordre par ailleurs. */
+export function moveStockItemsFirst<T>(
+  items: readonly T[],
+  stock: readonly StockNameRecord[],
+  getProduct: (item: T) => ClassifiedProduct,
+): T[] {
+  const inStock: T[] = [];
+  const others: T[] = [];
+  for (const item of items) {
+    (isProductNameInStock(getProduct(item), stock) ? inStock : others).push(item);
+  }
+  return [...inStock, ...others];
+}
+
 /** Filtre les produits retirés quand l’affichage homologué est actif. */
 export function filterHomologatedProducts(
   results: ClassifiedProduct[],

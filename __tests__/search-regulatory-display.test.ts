@@ -6,6 +6,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import type { ProductUsage } from "@/lib/data-context";
 import type { ClassifiedProduct } from "@/lib/product-service";
+import { moveStockItemsFirst } from "@/lib/product-service";
 import {
   formatRegulatoryDate,
   getUpcomingUsageDeadlineWarning,
@@ -34,7 +35,7 @@ runInNewContext(ts.transpileModule(helpersSource, {
   exports: helperExports,
   substanceNameCollator: new Intl.Collator("fr", { sensitivity: "base" }),
   formatRegulatoryDate, getUpcomingUsageDeadlineWarning, getUsageRegulatoryLabel, getUsageRegulatoryStatus,
-  isUsageStockUsable, summarizeUsageRegulatoryStatus,
+  isUsageStockUsable, summarizeUsageRegulatoryStatus, moveStockItemsFirst,
 });
 const { getSearchRegulatorySections: sections, getSearchRegulatoryVisibility: visibility,
   getSearchRegulatorySummaryLabel: label, getAlphabeticalSubstanceResults: alphabetical } = helperExports;
@@ -198,7 +199,7 @@ describe("affichage réglementaire des résultats de recherche", () => {
   });
 });
 
-describe("ordre alphabétique global en recherche par matière active", () => {
+describe("ordre de la recherche par matière active", () => {
   it("mélange autorisés et retirés utilisables sans priorité de statut", () => {
     const z = { ...product("z"), nom: "ZULU" };
     const a = { ...product("a", "RETIRE"), nom: "ANKORA" };
@@ -207,7 +208,7 @@ describe("ordre alphabétique global en recherche par matière active", () => {
     const rows = new Map([[z.amm, [usage()]], [a.amm, [grace()]],
       [e.amm, [usage()]], [m.amm, [grace()]]]);
     const classified = sections([z, a, e, m], rows, today);
-    const result = alphabetical(classified, false);
+    const result = alphabetical(classified, false, []);
     expect(result.map(({ item }) => item.nom)).toEqual(["ANKORA", "ÉCLAIR", "MACIS", "ZULU"]);
     expect(result.map(({ section }) => section)).toEqual(["stockUsable", "authorized", "stockUsable", "authorized"]);
     expect(a.etat).toBe("RETIRE");
@@ -226,7 +227,7 @@ describe("ordre alphabétique global en recherche par matière active", () => {
       [otherAmm.amm, [usage()]],
     ]), today);
     for (const showHistory of [false, true]) {
-      const result = alphabetical(classified, showHistory);
+      const result = alphabetical(classified, showHistory, []);
       expect(result).toHaveLength(3);
       expect(result.map(({ item }) => item.matchedName || item.nom)).toEqual(["ALPHA", "ALPHA", "ZULU"]);
       expect(new Set(result.map(({ item }) => JSON.stringify([item.amm, item.matchedName || item.nom]))).size).toBe(3);
@@ -242,14 +243,25 @@ describe("ordre alphabétique global en recherche par matière active", () => {
       [active.amm, [usage()]],
       [expired.amm, [grace({ date_fin_utilisation: "2026-12-01" })]],
     ]), today);
-    expect(alphabetical(classified, false).map(({ item }) => item.nom)).toEqual(["MILIEU"]);
-    expect(alphabetical(classified, true).map(({ item }) => item.nom)).toEqual(["ALPHA", "MILIEU", "ZULU"]);
+    expect(alphabetical(classified, false, []).map(({ item }) => item.nom)).toEqual(["MILIEU"]);
+    expect(alphabetical(classified, true, []).map(({ item }) => item.nom)).toEqual(["ALPHA", "MILIEU", "ZULU"]);
   });
 
-  it("ne donne aucune priorité au stock et branche le rendu sur une liste unique", () => {
+  it("place le nom en stock en tête, sans remonter les autres noms de la même AMM", () => {
+    const primary = { ...product("mixte"), nom: "MILIEU" };
+    const secondary = { ...primary, matchedName: "ZULU" };
+    const other = { ...product("autre"), nom: "ALPHA" };
+    const classified = sections([primary, secondary, other], new Map([
+      [primary.amm, [usage()]], [other.amm, [usage()]],
+    ]), today);
+    const stock = [{ amm: "mixte", nom: "MILIEU", secondaryName: "ZULU" }];
+    expect(alphabetical(classified, false, stock).map(({ item }) => item.matchedName || item.nom))
+      .toEqual(["ZULU", "ALPHA", "MILIEU"]);
+  });
+
+  it("branche le rendu sur une liste unique", () => {
     const memo = variable("alphabeticalSubstanceResults");
-    expect(memo).toContain("getAlphabeticalSubstanceResults(sortedRegulatorySections, regulatoryVisibility.showHistorical)");
-    expect(memo).not.toContain("stock");
+    expect(memo).toContain("getAlphabeticalSubstanceResults(sortedRegulatorySections, regulatoryVisibility.showHistorical, stock)");
     expect(variable("sortedRegulatorySections")).toContain('searchType === "substance"\n      ? products');
     expect(source).toContain('searchType === "substance" ? alphabeticalSubstanceResults.map(({ item, section })');
     expect(source).toContain("Résultats par ordre alphabétique");

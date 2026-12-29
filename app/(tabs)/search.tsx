@@ -31,6 +31,7 @@ import {
   getClassificationBgColor,
   sortProductsWithStockItemsFirst,
   isProductNameInStock,
+  moveStockItemsFirst,
 } from "@/lib/product-service";
 import { useApp } from "@/lib/app-context";
 import { useData, type ProductUsage } from "@/lib/data-context";
@@ -181,10 +182,11 @@ export function getSearchRegulatorySections(
   return sections;
 }
 
-/** Fusion des catégories, une carte par AMM et nom visible, avant le tri global. */
+/** Fusion des catégories, une carte par AMM et nom visible : stock en tête, puis alphabétique. */
 export function getAlphabeticalSubstanceResults(
   sections: Pick<SearchRegulatorySections, "authorized" | "stockUsable" | "historical">,
   includeHistory: boolean,
+  stock: readonly StockNameRecord[],
 ): { item: ClassifiedProduct; section: SearchRegulatorySection }[] {
   const byCommercialName = new Map<string, {
     item: ClassifiedProduct; section: SearchRegulatorySection;
@@ -197,12 +199,13 @@ export function getAlphabeticalSubstanceResults(
       if (!byCommercialName.has(key)) byCommercialName.set(key, { item, section });
     }
   }
-  return Array.from(byCommercialName.values()).sort((left, right) =>
+  const alphabetical = Array.from(byCommercialName.values()).sort((left, right) =>
     substanceNameCollator.compare(
       left.item.matchedName || left.item.nom,
       right.item.matchedName || right.item.nom,
     ) || substanceNameCollator.compare(left.item.amm, right.item.amm),
   );
+  return moveStockItemsFirst(alphabetical, stock, ({ item }) => item);
 }
 
 export function getSearchRegulatoryVisibility(
@@ -426,9 +429,9 @@ export default function SearchScreen() {
   ]), [sortedRegulatorySections, showStockUsableSection, regulatoryVisibility.showHistorical]);
   const alphabeticalSubstanceResults = useMemo(
     () => searchType === "substance"
-      ? getAlphabeticalSubstanceResults(sortedRegulatorySections, regulatoryVisibility.showHistorical)
+      ? getAlphabeticalSubstanceResults(sortedRegulatorySections, regulatoryVisibility.showHistorical, stock)
       : [],
-    [searchType, sortedRegulatorySections, regulatoryVisibility.showHistorical],
+    [searchType, sortedRegulatorySections, regulatoryVisibility.showHistorical, stock],
   );
   const displayedResultCount = searchType === "substance"
     ? alphabeticalSubstanceResults.length
@@ -961,7 +964,10 @@ export default function SearchScreen() {
       return `Résultats sur ${cultureQuery}${filterLabel}${cibleLabel}`;
     }
     if (searchType === "substance") {
-      return `Résultats par ordre alphabétique (${alphabeticalSubstanceResults.length})`;
+      const first = alphabeticalSubstanceResults[0];
+      const order = first && isProductNameInStock(first.item, stock)
+        ? "Votre stock, puis ordre alphabétique" : "Résultats par ordre alphabétique";
+      return `${order} (${alphabeticalSubstanceResults.length})`;
     }
     return "Résultats par statut des usages";
   }, [
@@ -969,7 +975,8 @@ export default function SearchScreen() {
     cultureQuery,
     selectedTypeFilter,
     selectedCible,
-    alphabeticalSubstanceResults.length,
+    alphabeticalSubstanceResults,
+    stock,
   ]);
 
   const isCultureSearchLoading = isSearching && searchType === "culture";

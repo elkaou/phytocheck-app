@@ -9,6 +9,7 @@ import {
   extractActiveSubstanceNames,
   getProductByAMM,
   isProductNameInStock,
+  moveStockItemsFirst,
   searchByExactSubstances,
 } from "@/lib/product-service";
 import { getUsageAmm, getUsagesForProduct } from "@/lib/product-usages";
@@ -74,7 +75,6 @@ function selectResults(
   visibleCount = 20,
   stock: { amm: string; nom: string; secondaryName?: string }[] = [],
 ) {
-  const isActiveProductInStock = vi.fn((p: ClassifiedProduct) => isProductNameInStock(p, stock));
   const selection = ts.transpileModule([
     `const ${variable("displayedNameCollator")};`,
     `const ${variable("sortedResults")};`,
@@ -83,12 +83,11 @@ function selectResults(
   ].join("\n"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
-  const selected = runInNewContext(selection, {
+  return runInNewContext(selection, {
     results, regulatoryMetadataByAmm: metadata(results, usages, today),
-    visibleCount, stock, isActiveProductInStock,
+    visibleCount, stock, moveStockItemsFirst,
     useMemo: (factory: () => unknown) => factory(),
   }) as { sortedResults: ClassifiedProduct[]; visibleResults: ClassifiedProduct[] };
-  return { ...selected, isActiveProductInStock };
 }
 
 // Exécution des véritables fonctions pures de l'écran, sans runtime React Native.
@@ -201,7 +200,7 @@ describe("composition exacte et usages réglementaires", () => {
   });
 });
 
-describe("ordre alphabétique global de la composition exacte", () => {
+describe("ordre de la composition exacte : stock en tête, puis alphabétique", () => {
   it("mélange autorisés et retirés utilisables selon le nom visible, principal ou secondaire", () => {
     const zulu = { ...product("zulu"), nom: "Zulu" };
     const eclair = { ...product("eclair"), nom: "Éclair" };
@@ -226,7 +225,7 @@ describe("ordre alphabétique global de la composition exacte", () => {
     expect(JSON.stringify(cards)).toBe(snapshot);
   });
 
-  it("ne fait pas remonter le produit en stock et conserve son identification par AMM et nom", () => {
+  it("fait remonter le seul nom en stock et conserve son identification par AMM et nom", () => {
     const principal = { ...product("shared"), nom: "Alpha" };
     const secondary = { ...principal, matchedName: "Zulu" };
     const beta = { ...product("other", "RETIRE"), nom: "Bêta" };
@@ -234,12 +233,18 @@ describe("ordre alphabétique global de la composition exacte", () => {
     const selected = selectResults([secondary, beta, principal], {
       shared: [usage()], other: [grace()],
     }, 20, stock);
-    expect(selected.visibleResults).toEqual([principal, beta, secondary]);
-    expect(selected.isActiveProductInStock).not.toHaveBeenCalled();
+    expect(selected.visibleResults).toEqual([secondary, principal, beta]);
     expect(selected.visibleResults.filter((p) => isProductNameInStock(p, stock)))
       .toEqual([secondary]);
-    expect(variable("sortedResults")).not.toContain("stock");
-    expect(variable("sortedResults")).not.toContain("isActiveProductInStock");
+  });
+
+  it("affiche dès la première page un produit en stock classé en fin d’alphabet", () => {
+    const cards = Array.from({ length: 45 }, (_, index) =>
+      ({ ...product(String(index)), nom: `Produit ${String(index).padStart(2, "0")}` }));
+    const rows = Object.fromEntries(cards.map((p) => [p.amm, [usage()]]));
+    const { visibleResults } = selectResults(cards, rows, 20, [cards[44], cards[30]]);
+    expect(visibleResults.slice(0, 3).map((p) => p.nom)).toEqual(["Produit 30", "Produit 44", "Produit 00"]);
+    expect(visibleResults).toHaveLength(20);
   });
 
   it("applique les pages de 20 après le tri de toute la liste, tous statuts confondus", () => {
@@ -283,7 +288,7 @@ describe("invariants source composition et compteur", () => {
     expect(exact).not.toContain("performSearch");
     expect(variable("regulatoryMetadataByAmm")).toContain("[results, usages, today]");
     expect(variable("sortedResults")).toContain("useMemo(");
-    expect(variable("sortedResults")).toContain("[results, regulatoryMetadataByAmm]");
+    expect(variable("sortedResults")).toContain("[results, regulatoryMetadataByAmm, stock]");
     expect(variable("visibleResults")).toContain("useMemo(");
     expect(variable("visibleResults")).toContain("[sortedResults, visibleCount]");
     expect(source).toContain("const today = useRegulatoryDate()");
