@@ -24,19 +24,19 @@ function consume(entries: [key: string, limit: number][]): boolean {
   return true;
 }
 
-interface PhotoRequest {
+export interface AddressedRequest {
   headers: IncomingHttpHeaders;
   socket?: { remoteAddress?: string };
 }
 
 /** Render est derrière Cloudflare, qui fixe cet en-tête et écrase celui du client. */
-function clientAddress(req: PhotoRequest): string {
+export function clientAddress(req: AddressedRequest): string {
   const header = req.headers["cf-connecting-ip"];
   return (typeof header === "string" && header) || req.socket?.remoteAddress || "unknown";
 }
 
 /** Retourne un code de refus, ou null si l'analyse est permise. */
-export async function checkPhotoAccess(req: PhotoRequest, proof?: PremiumProof): Promise<string | null> {
+export async function checkPhotoAccess(req: AddressedRequest, proof?: PremiumProof): Promise<string | null> {
   const decision = await decidePremium(true, proof);
   if (!decision.isPremium) return PHOTO_PREMIUM_REQUIRED;
   const allowed = decision.subscriptionKey

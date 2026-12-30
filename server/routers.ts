@@ -10,6 +10,7 @@ import { parseInventoryOcrResponse } from "./inventory-ocr";
 import { premiumProofSchema } from "../shared/premium";
 import { checkPhotoAccess } from "./photo-access";
 import { decidePremium } from "./premium-verification";
+import { sharedStockRouter } from "./shared-stock-router";
 
 const FREE_SEARCH_LIMIT = 50;
 
@@ -335,6 +336,8 @@ ATTENTION :
       }
     }),
 
+
+  sharedStock: sharedStockRouter,
 
   // ─── Device tracking endpoints ─────────────────────────────────────────────
   device: router({
