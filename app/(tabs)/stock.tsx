@@ -542,20 +542,29 @@ export default function StockScreen() {
     });
   }, []);
 
+  const showPremiumFeature = useCallback(
+    (message: string) =>
+      Alert.alert("Fonction Premium", message, [
+        { text: "Plus tard", style: "cancel" },
+        { text: "Voir Premium", onPress: () => router.push("/premium") },
+      ]),
+    [router],
+  );
+
   const handleMultipleStockAdd = useCallback(() => {
     if (!isPremium) {
-      Alert.alert(
-        "Fonction Premium",
+      showPremiumFeature(
         "L’ajout multiple des produits par photo est disponible avec l’offre Premium.",
-        [
-          { text: "Plus tard", style: "cancel" },
-          { text: "Voir Premium", onPress: () => router.push("/premium") },
-        ],
       );
       return;
     }
     router.push("/inventory-scan" as any);
-  }, [isPremium, router]);
+  }, [isPremium, router, showPremiumFeature]);
+
+  const showExportPremium = () =>
+    showPremiumFeature(
+      "L’export de votre stock en PDF ou Excel est disponible avec l’offre Premium.",
+    );
 
   const handleFiltersChange = useCallback(
     (nextFilters: StockFilters) => {
@@ -1213,14 +1222,11 @@ export default function StockScreen() {
             style={({ pressed }) => [
               styles.exportButton,
               !isPremium && styles.exportButtonDisabled,
-              pressed &&
-                isPremium && { opacity: 0.85, transform: [{ scale: 0.97 }] },
+              pressed && { opacity: 0.85, transform: [{ scale: 0.97 }] },
             ]}
-            onPress={handleExportPDF}
-            disabled={!isPremium}
+            onPress={isPremium ? handleExportPDF : showExportPremium}
             accessibilityRole="button"
-            accessibilityLabel="Exporter le stock en PDF"
-            accessibilityState={{ disabled: !isPremium }}
+            accessibilityLabel={`Exporter le stock en PDF${isPremium ? "" : ", fonctionnalité Premium"}`}
           >
             <Text
               style={[
@@ -1235,14 +1241,11 @@ export default function StockScreen() {
             style={({ pressed }) => [
               styles.exportButton,
               !isPremium && styles.exportButtonDisabled,
-              pressed &&
-                isPremium && { opacity: 0.85, transform: [{ scale: 0.97 }] },
+              pressed && { opacity: 0.85, transform: [{ scale: 0.97 }] },
             ]}
-            onPress={handleExportExcel}
-            disabled={!isPremium}
+            onPress={isPremium ? handleExportExcel : showExportPremium}
             accessibilityRole="button"
-            accessibilityLabel="Exporter le stock en Excel"
-            accessibilityState={{ disabled: !isPremium }}
+            accessibilityLabel={`Exporter le stock en Excel${isPremium ? "" : ", fonctionnalité Premium"}`}
           >
             <Text
               style={[
