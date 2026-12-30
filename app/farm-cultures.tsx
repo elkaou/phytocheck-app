@@ -102,7 +102,7 @@ export default function FarmCulturesScreen() {
             pressed && { opacity: 0.65 },
           ]}
           accessibilityRole="button"
-          accessibilityLabel="Retourner aux filtres du stock"
+          accessibilityLabel="Retour"
         >
           <MaterialIcons name="arrow-back" size={25} color="#FFFFFF" />
         </Pressable>

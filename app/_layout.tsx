@@ -130,6 +130,14 @@ export default function RootLayout() {
                       options={{ presentation: "card" }}
                     />
                     <Stack.Screen
+                      name="premium"
+                      options={{ presentation: "card" }}
+                    />
+                    <Stack.Screen
+                      name="about"
+                      options={{ presentation: "card" }}
+                    />
+                    <Stack.Screen
                       name="deadline-notifications"
                       options={{ presentation: "card" }}
                     />

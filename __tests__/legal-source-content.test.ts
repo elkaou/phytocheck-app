@@ -33,7 +33,7 @@ describe("sources et dates des documents légaux", () => {
   });
 
   it("affiche les deux sources sur la carte À propos", () => {
-    const about = readProjectFile("app/(tabs)/about.tsx");
+    const about = readProjectFile("app/about.tsx");
     expect(about).toMatch(/E[‑-]Phy|E-Phy/i);
     expect(about).toContain("agriculture.gouv.fr");
   });

@@ -9,10 +9,10 @@ import {
   Alert,
   Linking,
 } from "react-native";
-import { useRouter } from "expo-router";
 import Constants from "expo-constants";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useState } from "react";
+import { BackButton } from "@/components/back-button";
 import { ScreenContainer } from "@/components/screen-container";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useData } from "@/lib/data-context";
@@ -22,7 +22,6 @@ import {
 } from "@/lib/data-update-service";
 
 export default function AboutScreen() {
-  const router = useRouter();
   const { products, updateDate } = useData();
   const appVersion = Constants.expoConfig?.version ?? "1.0.0";
   const [checking, setChecking] = useState(false);
@@ -79,9 +78,10 @@ export default function AboutScreen() {
   };
 
   return (
-    <ScreenContainer containerClassName="bg-primary">
+    <ScreenContainer containerClassName="bg-primary" edges={["top", "left", "right", "bottom"]}>
       {/* Header */}
       <View style={styles.header}>
+        <BackButton />
         <Text style={styles.headerTitle}>À propos</Text>
         <Text style={styles.headerSubtitle}>
           PhytoCheck - Vérifiez l'homologation de vos produits
@@ -99,79 +99,8 @@ export default function AboutScreen() {
             <Text style={styles.versionText}>Version {appVersion}</Text>
           </View>
 
-          <Pressable
-            style={({ pressed }) => [
-              styles.farmCulturesShortcut,
-              pressed && { opacity: 0.85, transform: [{ scale: 0.98 }] },
-            ]}
-            onPress={() => router.push({ pathname: "/farm-cultures" })}
-            accessibilityRole="button"
-            accessibilityLabel="Configurer les cultures de l’exploitation"
-            accessibilityHint="Ouvre la page Quelles cultures pratiquez-vous ?"
-          >
-            <MaterialIcons name="agriculture" size={24} color="#166534" />
-            <View style={styles.farmCulturesShortcutContent}>
-              <Text style={styles.farmCulturesShortcutTitle}>
-                Cultures de l’exploitation
-              </Text>
-              <Text style={styles.farmCulturesShortcutText}>
-                Quelles cultures pratiquez-vous ?
-              </Text>
-            </View>
-            <MaterialIcons name="chevron-right" size={24} color="#166534" />
-          </Pressable>
-
-          <Pressable
-            style={({ pressed }) => [
-              styles.farmCulturesShortcut,
-              styles.notificationsShortcut,
-              pressed && { opacity: 0.85, transform: [{ scale: 0.98 }] },
-            ]}
-            onPress={() => router.push("/deadline-notifications")}
-            accessibilityRole="button"
-            accessibilityLabel="Régler les notifications d’échéance, fonctionnalité Premium"
-          >
-            <MaterialIcons name="notifications-active" size={24} color="#075985" />
-            <View style={styles.farmCulturesShortcutContent}>
-              <Text style={[styles.farmCulturesShortcutTitle, { color: "#075985" }]}>
-                Notifications d’échéance (Premium)
-              </Text>
-              <Text style={[styles.farmCulturesShortcutText, { color: "#0369A1" }]}>
-                Choisir quand être prévenu
-              </Text>
-            </View>
-            <MaterialIcons name="chevron-right" size={24} color="#075985" />
-          </Pressable>
-
-          {/* Legal documents */}
-          <Text style={styles.sectionTitle}>DOCUMENTS LÉGAUX</Text>
-
-          <Pressable
-            style={({ pressed }) => [
-              styles.legalButton,
-              pressed && { opacity: 0.85, transform: [{ scale: 0.97 }] },
-            ]}
-            onPress={() => router.push("/privacy-policy")}
-          >
-            <IconSymbol name="doc.text.fill" size={20} color="#FFFFFF" />
-            <Text style={styles.legalButtonText}>
-              Politique de Confidentialité
-            </Text>
-          </Pressable>
-
-          <Pressable
-            style={({ pressed }) => [
-              styles.legalButton,
-              pressed && { opacity: 0.85, transform: [{ scale: 0.97 }] },
-            ]}
-            onPress={() => router.push("/terms-of-service")}
-          >
-            <IconSymbol name="doc.text.fill" size={20} color="#FFFFFF" />
-            <Text style={styles.legalButtonText}>Conditions d'Utilisation</Text>
-          </Pressable>
-
           {/* Regulatory data sources */}
-          <View style={[styles.card, { marginTop: 24 }]}>
+          <View style={[styles.card, { marginTop: 16 }]}>
             <Text style={styles.dbTitle}>
               Sources de données réglementaires
             </Text>
@@ -350,59 +279,6 @@ const styles = StyleSheet.create({
     fontSize: 26,
     fontWeight: "bold",
     color: "#1A1A1A",
-  },
-  farmCulturesShortcut: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    marginTop: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderRadius: 14,
-    backgroundColor: "#DCFCE7",
-    borderWidth: 1,
-    borderColor: "#86EFAC",
-  },
-  notificationsShortcut: {
-    backgroundColor: "#E0F2FE",
-    borderColor: "#7DD3FC",
-  },
-  farmCulturesShortcutContent: {
-    flex: 1,
-  },
-  farmCulturesShortcutTitle: {
-    color: "#166534",
-    fontSize: 15,
-    fontWeight: "800",
-  },
-  farmCulturesShortcutText: {
-    color: "#15803D",
-    fontSize: 13,
-    lineHeight: 18,
-    marginTop: 2,
-  },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: "bold",
-    color: "#1A1A1A",
-    letterSpacing: 0.5,
-    marginTop: 24,
-    marginBottom: 12,
-  },
-  legalButton: {
-    backgroundColor: "#0a7ea5",
-    borderRadius: 12,
-    paddingVertical: 16,
-    paddingHorizontal: 20,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    marginBottom: 10,
-  },
-  legalButtonText: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: "#FFFFFF",
   },
   dbTitle: {
     fontSize: 18,

@@ -21,6 +21,7 @@ const MAPPING = {
   "archivebox.fill": "inventory",
   "star.fill": "star",
   "info.circle.fill": "info",
+  "gearshape.fill": "settings",
   "camera.fill": "camera-alt",
   "arrow.left": "arrow-back",
   "plus.circle.fill": "add-circle",

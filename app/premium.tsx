@@ -11,6 +11,7 @@ import {
   Alert,
   Linking,
 } from "react-native";
+import { BackButton } from "@/components/back-button";
 import { ScreenContainer } from "@/components/screen-container";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useApp } from "@/lib/app-context";
@@ -118,9 +119,10 @@ export default function PremiumScreen() {
 
   if (isPremium) {
     return (
-      <ScreenContainer containerClassName="bg-primary">
+      <ScreenContainer containerClassName="bg-primary" edges={["top", "left", "right", "bottom"]}>
         <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
           <View style={styles.header}>
+            <BackButton />
             <Text style={styles.headerTitle}>PhytoCheck Premium</Text>
             <Text style={styles.headerSubtitle}>
               Abonnement {subscriptionType === "monthly" ? "mensuel" : "annuel"}{" "}
@@ -189,10 +191,11 @@ export default function PremiumScreen() {
       : monthlyAmount !== null && `${monthlyPrice} par mois`;
 
   return (
-    <ScreenContainer containerClassName="bg-primary">
+    <ScreenContainer containerClassName="bg-primary" edges={["top", "left", "right", "bottom"]}>
       <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
         {/* Header */}
         <View style={styles.header}>
+          <BackButton />
           <Text style={styles.headerTitle}>PhytoCheck Premium</Text>
           <Text style={styles.headerSubtitle}>
             Débloquez toutes les fonctionnalités avancées
@@ -377,7 +380,7 @@ export default function PremiumScreen() {
 const styles = StyleSheet.create({
   header: {
     paddingHorizontal: 24,
-    paddingTop: 32,
+    paddingTop: 8,
     paddingBottom: 24,
     backgroundColor: "#0a7ea4",
   },

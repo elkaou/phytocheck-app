@@ -52,7 +52,7 @@ export default function TabLayout() {
           title: "Stock",
           // Android peut continuer à recalculer les cartes du stock pendant
           // la transition vers un autre onglet. Le gel de l’écran inactif
-          // évite que ce rendu bloque l’ouverture de Premium ou Recherche.
+          // évite que ce rendu bloque l’ouverture de Réglages ou Recherche.
           freezeOnBlur: true,
           tabBarIcon: ({ color }) => (
             <IconSymbol size={26} name="archivebox.fill" color={color} />
@@ -60,20 +60,11 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="premium"
+        name="settings"
         options={{
-          title: "Premium",
+          title: "Réglages",
           tabBarIcon: ({ color }) => (
-            <IconSymbol size={26} name="star.fill" color={color} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="about"
-        options={{
-          title: "À propos",
-          tabBarIcon: ({ color }) => (
-            <IconSymbol size={26} name="info.circle.fill" color={color} />
+            <IconSymbol size={26} name="gearshape.fill" color={color} />
           ),
         }}
       />
