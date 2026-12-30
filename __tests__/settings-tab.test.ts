@@ -18,7 +18,7 @@ describe("onglet Réglages", () => {
   it("mène à une page existante pour chaque ligne", () => {
     const targets = [...read("app/(tabs)/settings.tsx").matchAll(/(?:href="|push\(")\/([a-z-]+)"/g)].map((m) => m[1]);
     expect(new Set(targets)).toEqual(
-      new Set(["premium", "farm-cultures", "deadline-notifications", "about", "privacy-policy", "terms-of-service"]),
+      new Set(["premium", "farm-cultures", "deadline-notifications", "about", "shared-stock", "privacy-policy", "terms-of-service"]),
     );
     for (const target of targets) expect(existsSync(resolve(root, `app/${target}.tsx`)), target).toBe(true);
   });

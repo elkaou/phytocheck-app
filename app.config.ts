@@ -106,7 +106,7 @@ const config: ExpoConfig = {
       "expo-camera",
       {
         cameraPermission:
-          "Autoriser PhytoCheck à accéder à votre appareil photo pour scanner les étiquettes et inventorier votre stock.",
+          "Autoriser PhytoCheck à accéder à votre appareil photo pour scanner les étiquettes, inventorier votre stock et lire le QR code d’un stock partagé.",
       },
     ],
     [

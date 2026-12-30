@@ -7,7 +7,7 @@ export default function PrivacyPolicyScreen() {
   return (
     <LegalDocumentScreen document={LEGAL_DOCUMENTS.privacy}>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator>
-        <Text style={styles.updateDate}>Version intégrée — dernière mise à jour : 28 décembre 2026</Text>
+        <Text style={styles.updateDate}>Version intégrée — dernière mise à jour : 30 décembre 2026</Text>
 
         <Text style={styles.sectionTitle}>Introduction</Text>
         <Text style={styles.paragraph}>
@@ -22,7 +22,7 @@ export default function PrivacyPolicyScreen() {
         <Text style={styles.sectionTitle}>Données collectées</Text>
         <Text style={styles.subsectionTitle}>Données conservées sur l&apos;appareil</Text>
         <Text style={styles.paragraph}>
-          La liste des produits en stock, les cultures déclarées, les réglages, le cache local, une partie du compteur de recherches et le statut Premium local sont conservés sur votre appareil. Ces données sont généralement supprimées lors de la désinstallation, selon le fonctionnement du système d&apos;exploitation et de ses sauvegardes.
+          La liste des produits en stock (sauf si vous utilisez le stock partagé), les cultures déclarées, les réglages, le cache local, une partie du compteur de recherches et le statut Premium local sont conservés sur votre appareil. Ces données sont généralement supprimées lors de la désinstallation, selon le fonctionnement du système d&apos;exploitation et de ses sauvegardes.
         </Text>
         <Text style={styles.subsectionTitle}>Identifiant technique</Text>
         <Text style={styles.paragraph}>
@@ -32,16 +32,20 @@ export default function PrivacyPolicyScreen() {
         <Text style={styles.paragraph}>
           Lorsque vous lancez une analyse par photo, la photo est transmise temporairement au serveur d&apos;analyse sécurisé afin d&apos;extraire le nom du produit et son numéro AMM. Elle est supprimée après le traitement de la demande, sous réserve des journaux techniques indispensables au fonctionnement et à la sécurité du service.
         </Text>
+        <Text style={styles.subsectionTitle}>Stock partagé</Text>
+        <Text style={styles.paragraph}>
+          Le stock partagé est facultatif. Si vous l&apos;utilisez, le prénom saisi, le nom donné au stock, les produits, leurs quantités et l&apos;historique des modifications (auteur, date, quantité) sont enregistrés sur le serveur PhytoCheck hébergé par Render et visibles par les membres de l&apos;équipe, à l&apos;exception de l&apos;historique, conservé pour le bon fonctionnement du partage. Une empreinte technique de l&apos;abonnement du responsable est également conservée afin de rattacher le partage à cet abonnement. Ces données sont conservées tant que le partage existe. Le responsable les supprime du serveur en touchant « Arrêter le partage » ; chaque téléphone garde alors sa copie du stock. Une personne qui quitte l&apos;équipe n&apos;a plus accès au partage ; son prénom reste associé aux modifications qu&apos;elle a faites jusqu&apos;à la suppression du partage.
+        </Text>
 
         <Text style={styles.sectionTitle}>Permissions demandées</Text>
         <Text style={styles.subsectionTitle}>Appareil photo</Text>
         <Text style={styles.paragraph}>
-          L&apos;accès à l&apos;appareil photo ou à la galerie est facultatif et sert uniquement à scanner les étiquettes de produits phytosanitaires. Vous pouvez refuser ces permissions et utiliser la recherche manuelle à la place.
+          L&apos;accès à l&apos;appareil photo ou à la galerie est facultatif et sert uniquement à scanner les étiquettes de produits phytosanitaires et le QR code d&apos;un stock partagé. Vous pouvez refuser ces permissions et utiliser la recherche manuelle à la place.
         </Text>
 
         <Text style={styles.sectionTitle}>Utilisation et transmission des données</Text>
         <Text style={styles.paragraph}>
-          Les données servent à fournir les recherches réglementaires, gérer localement le stock, synchroniser le compteur de recherches gratuites et l&apos;état Premium, analyser les photos demandées et assurer la maintenance et la sécurité du service. Les données techniques du compteur et les demandes d&apos;analyse photo sont transmises à l&apos;infrastructure PhytoCheck hébergée par Render, qui agit comme prestataire technique pour le compte de PhytoCheck. Les données ne sont pas vendues ni utilisées à des fins publicitaires ou de profilage.
+          Les données servent à fournir les recherches réglementaires, gérer et, à votre demande, partager le stock, synchroniser le compteur de recherches gratuites et l&apos;état Premium, analyser les photos demandées et assurer la maintenance et la sécurité du service. Les données techniques du compteur, les demandes d&apos;analyse photo et les données du stock partagé sont transmises à l&apos;infrastructure PhytoCheck hébergée par Render, qui agit comme prestataire technique pour le compte de PhytoCheck. Les données ne sont pas vendues ni utilisées à des fins publicitaires ou de profilage.
         </Text>
 
         <Text style={styles.sectionTitle}>Sécurité et conservation</Text>

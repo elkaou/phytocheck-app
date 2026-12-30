@@ -106,7 +106,7 @@
 <body>
     <div class="container">
         <h1>Politique de confidentialité</h1>
-        <p class="update-date"><strong>Dernière mise à jour : 28 décembre 2026</strong></p>
+        <p class="update-date"><strong>Dernière mise à jour : 30 décembre 2026</strong></p>
 
         <h2>Introduction</h2>
         <p>PhytoCheck est une application mobile développée par François Courouble. Elle permet de vérifier l'homologation de produits phytosanitaires en France, de gérer un stock local et, lorsque l'utilisateur le demande, d'analyser des photos d'étiquettes.</p>
@@ -119,7 +119,7 @@
         <h2>Données traitées</h2>
         <h3>Données conservées uniquement sur l'appareil</h3>
         <ul>
-            <li>La liste des produits ajoutés au stock personnel</li>
+            <li>La liste des produits ajoutés au stock personnel, sauf si le stock partagé est utilisé</li>
             <li>Les cultures déclarées pour l'exploitation</li>
             <li>Les réglages, préférences et le cache local</li>
             <li>Une partie du compteur local de recherches et le statut Premium local</li>
@@ -133,13 +133,17 @@
         <h3>Photos d'étiquettes</h3>
         <p>Lorsque l'utilisateur lance une analyse par photo, la photo est transmise temporairement au serveur d'analyse sécurisé pour extraire le nom du produit et son numéro AMM. Elle n'est pas conservée comme photo dans le stock de l'utilisateur et est supprimée après le traitement de la demande, sous réserve des journaux techniques indispensables au fonctionnement et à la sécurité du service.</p>
 
+        <h3>Stock partagé</h3>
+        <p>Le stock partagé est facultatif. Si l'utilisateur l'utilise, le prénom saisi, le nom donné au stock, les produits, leurs quantités et l'historique des modifications (auteur, date, quantité) sont enregistrés sur le serveur PhytoCheck hébergé par Render et visibles par les membres de l'équipe, à l'exception de l'historique, conservé pour le bon fonctionnement du partage. Une empreinte technique de l'abonnement du responsable est également conservée afin de rattacher le partage à cet abonnement.</p>
+        <p>Ces données sont conservées tant que le partage existe. Le responsable les supprime du serveur en touchant « Arrêter le partage » ; chaque téléphone garde alors sa copie du stock. Une personne qui quitte l'équipe n'a plus accès au partage ; son prénom reste associé aux modifications qu'elle a faites jusqu'à la suppression du partage.</p>
+
         <h2>Permissions demandées</h2>
         <h3>Appareil photo et galerie</h3>
-        <p>L'accès à l'appareil photo ou à la galerie est facultatif et sert uniquement à scanner les étiquettes. Vous pouvez refuser ces permissions et utiliser la recherche manuelle à la place.</p>
+        <p>L'accès à l'appareil photo ou à la galerie est facultatif et sert uniquement à scanner les étiquettes et le QR code d'un stock partagé. Vous pouvez refuser ces permissions et utiliser la recherche manuelle à la place.</p>
 
         <h2>Utilisation et transmission</h2>
-        <p>Les données sont utilisées pour fournir les recherches réglementaires, gérer localement le stock, synchroniser le compteur de recherches gratuites et l'état Premium, analyser les photos demandées et assurer la maintenance et la sécurité du service.</p>
-        <p>Les données techniques du compteur et les demandes d'analyse photo sont transmises à l'infrastructure PhytoCheck hébergée par Render. Render agit comme prestataire technique pour le compte de PhytoCheck. Les données ne sont pas vendues ni utilisées à des fins publicitaires ou de profilage.</p>
+        <p>Les données sont utilisées pour fournir les recherches réglementaires, gérer et, à la demande de l'utilisateur, partager le stock, synchroniser le compteur de recherches gratuites et l'état Premium, analyser les photos demandées et assurer la maintenance et la sécurité du service.</p>
+        <p>Les données techniques du compteur, les demandes d'analyse photo et les données du stock partagé sont transmises à l'infrastructure PhytoCheck hébergée par Render. Render agit comme prestataire technique pour le compte de PhytoCheck. Les données ne sont pas vendues ni utilisées à des fins publicitaires ou de profilage.</p>
         <p>Les paiements et abonnements sont traités par Google Play ou Apple. PhytoCheck ne reçoit pas les numéros de carte bancaire. Pour vérifier qu'un abonnement est valide, l'application transmet au serveur PhytoCheck la preuve d'achat remise par Google Play ou Apple ; elle est contrôlée, au besoin auprès de Google, et n'est pas enregistrée dans la base de données.</p>
 
         <h2>Sécurité et conservation</h2>
@@ -190,7 +194,7 @@
         </ul>
 
         <div class="footer">
-            <p>Document révisé le 28 décembre 2026</p>
+            <p>Document révisé le 30 décembre 2026</p>
             <p>&copy; 2026 François Courouble - Tous droits réservés</p>
         </div>
     </div>

@@ -16,3 +16,12 @@ Les tables sont créées au démarrage par `ensureSharedStockSchema`.
 `__tests__/shared-stock.test.ts` vide les tables du stock partagé. Ne jamais lui donner la base de production :
 
     TEST_DATABASE_URL=postgres://… npx vitest run __tests__/shared-stock.test.ts
+
+## Côté application
+
+- `lib/store.ts` : toute modification du stock passe par un verrou et ajoute un mouvement à envoyer quand un partage est actif.
+- `lib/shared-stock-state.ts` : stock affiché = dernier état du serveur + mouvements en attente.
+- `lib/shared-stock-context.tsx` : échanges avec le serveur (ouverture, retour dans l'application, modification, puis chaque minute).
+- `app/shared-stock.tsx` : création, arrivée d'un invité, équipe et arrêt du partage.
+
+Le serveur doit être déployé avant l'application qui l'utilise.

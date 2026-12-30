@@ -1,9 +1,17 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { ClassifiedProduct } from "./product-service";
 import { FREE_SEARCH_LIMIT, FREE_STOCK_LIMIT } from "./entitlements";
+import {
+  mergeSyncResponse,
+  toOperation,
+  type RejectedOperation,
+  type SharedStockState,
+} from "./shared-stock-state";
+import type { StockOperation, SyncResponse } from "@/shared/shared-stock";
 
 const STORAGE_KEYS = {
   STOCK: "phytocheck_stock",
+  SHARED_STOCK: "phytocheck_shared_stock",
   SEARCH_COUNT: "phytocheck_search_count",
   SEARCH_PERIOD: "phytocheck_search_period",
   IS_PREMIUM: "phytocheck_is_premium",
@@ -48,6 +56,42 @@ export async function getStock(): Promise<StockItem[]> {
   }
 }
 
+let stockQueue: Promise<unknown> = Promise.resolve();
+
+/** Une écriture à la fois : la synchronisation ne doit pas écraser une saisie. */
+function withStockLock<T>(run: () => Promise<T>): Promise<T> {
+  const result = stockQueue.then(run);
+  stockQueue = result.catch(() => undefined);
+  return result;
+}
+
+/** Stock partagé auquel ce téléphone participe, ou null. */
+export async function getSharedStock(): Promise<SharedStockState | null> {
+  const data = await AsyncStorage.getItem(STORAGE_KEYS.SHARED_STOCK);
+  return data ? JSON.parse(data) : null;
+}
+
+async function saveStock(stock: StockItem[], shared?: SharedStockState | null): Promise<void> {
+  if (!shared) {
+    await AsyncStorage.setItem(STORAGE_KEYS.STOCK, JSON.stringify(stock));
+    return;
+  }
+  // En une seule écriture : le stock affiché et ses mouvements restent cohérents.
+  await AsyncStorage.multiSet([
+    [STORAGE_KEYS.STOCK, JSON.stringify(stock)],
+    [STORAGE_KEYS.SHARED_STOCK, JSON.stringify(shared)],
+  ]);
+}
+
+/** Enregistre une modification faite sur ce téléphone et la prépare à l'envoi. */
+async function saveLocalChange(
+  stock: StockItem[],
+  shared: SharedStockState | null,
+  operation: StockOperation,
+): Promise<void> {
+  await saveStock(stock, shared && { ...shared, pending: [...shared.pending, operation] });
+}
+
 // Add to stock (or increment quantity if already present)
 export async function addToStock(
   product: ClassifiedProduct,
@@ -55,32 +99,32 @@ export async function addToStock(
   unite: "L" | "Kg" = "L",
   secondaryName?: string,
 ): Promise<"added" | "incremented" | "unit_mismatch" | "limit" | "error"> {
-  try {
+  return withStockLock(async () => {
     const stock = await getStock();
+    const shared = await getSharedStock();
     const isPremium = await getIsPremium();
 
     // Check if already in stock
-    const existingIndex = stock.findIndex((item) => item.amm === product.amm);
-    if (existingIndex >= 0) {
+    const existing = stock.find((item) => item.amm === product.amm);
+    if (existing) {
       // Un cumul L + Kg donnerait une quantité trompeuse. Il doit être corrigé
       // par l'utilisateur avant toute écriture, quelle que soit la source d'ajout.
-      if (stock[existingIndex].unite !== unite) {
-        return "unit_mismatch";
+      if (existing.unite !== unite) {
+        return "unit_mismatch" as const;
       }
-      // Increment quantity
-      stock[existingIndex].quantite =
-        (stock[existingIndex].quantite || 1) + quantity;
+      const previous = existing.quantite;
+      existing.quantite = (previous || 1) + quantity;
       // Une AMM peut avoir plusieurs noms commerciaux. Conserver le nom
       // effectivement choisi afin que les recherches par matière active ne
       // marquent pas tous les alias comme étant en stock.
-      stock[existingIndex].secondaryName = secondaryName;
-      await AsyncStorage.setItem(STORAGE_KEYS.STOCK, JSON.stringify(stock));
-      return "incremented";
+      existing.secondaryName = secondaryName;
+      await saveLocalChange(stock, shared, toOperation(existing, existing.quantite - (previous || 0)));
+      return "incremented" as const;
     }
 
-    // Check limit for new products
-    if (!isPremium && stock.length >= FREE_STOCK_LIMIT) {
-      return "limit";
+    // Un stock partagé dépend de l'abonnement du responsable, pas de l'invité.
+    if (!isPremium && !shared && stock.length >= FREE_STOCK_LIMIT) {
+      return "limit" as const;
     }
 
     const item: StockItem = {
@@ -97,11 +141,9 @@ export async function addToStock(
     };
 
     stock.push(item);
-    await AsyncStorage.setItem(STORAGE_KEYS.STOCK, JSON.stringify(stock));
-    return "added";
-  } catch {
-    return "error";
-  }
+    await saveLocalChange(stock, shared, toOperation(item, quantity));
+    return "added" as const;
+  }).catch(() => "error" as const);
 }
 
 // Update quantity for a stock item
@@ -110,44 +152,113 @@ export async function updateStockQuantity(
   quantity: number,
   secondaryName?: string,
 ): Promise<boolean> {
-  try {
+  return withStockLock(async () => {
     const stock = await getStock();
-    const index = stock.findIndex((item) => item.amm === amm);
-    if (index < 0) return false;
-    stock[index].quantite = Math.max(0, quantity);
+    const item = stock.find((candidate) => candidate.amm === amm);
+    if (!item) return false;
+    const previous = item.quantite || 0;
+    item.quantite = Math.max(0, quantity);
     if (secondaryName?.trim()) {
-      stock[index].secondaryName = secondaryName.trim();
+      item.secondaryName = secondaryName.trim();
     }
-    if (stock[index].quantite === 0) {
-      stock.splice(index, 1);
-    }
-    await AsyncStorage.setItem(STORAGE_KEYS.STOCK, JSON.stringify(stock));
+    await saveLocalChange(
+      stock.filter((candidate) => candidate !== item || item.quantite > 0),
+      await getSharedStock(),
+      // La différence avec ce que l'utilisateur voyait, et non le total.
+      toOperation(item, item.quantite - previous),
+    );
     return true;
-  } catch {
-    return false;
-  }
+  }).catch(() => false);
 }
 
-// Remplace le stock après un recalcul de statut effectué sur la base E‑Phy active.
-export async function replaceStock(stock: StockItem[]): Promise<boolean> {
-  try {
-    await AsyncStorage.setItem(STORAGE_KEYS.STOCK, JSON.stringify(stock));
+/**
+ * Enregistre un recalcul de statut effectué sur la base E‑Phy active. Les
+ * quantités, qui ont pu changer pendant le calcul, ne sont pas touchées.
+ */
+export async function replaceStock(recalculated: StockItem[]): Promise<boolean> {
+  return withStockLock(async () => {
+    const byAmm = new Map(recalculated.map((item) => [item.amm, item]));
+    const stock = (await getStock()).map((item) => ({
+      ...item,
+      ...byAmm.get(item.amm),
+      quantite: item.quantite,
+      unite: item.unite,
+      secondaryName: item.secondaryName,
+    }));
+    await saveStock(stock);
     return true;
-  } catch {
-    return false;
-  }
+  }).catch(() => false);
 }
 
 // Remove from stock
 export async function removeFromStock(amm: string): Promise<boolean> {
-  try {
+  return withStockLock(async () => {
     const stock = await getStock();
-    const filtered = stock.filter((item) => item.amm !== amm);
-    await AsyncStorage.setItem(STORAGE_KEYS.STOCK, JSON.stringify(filtered));
+    const item = stock.find((candidate) => candidate.amm === amm);
+    if (!item) return true;
+    await saveLocalChange(
+      stock.filter((candidate) => candidate !== item),
+      await getSharedStock(),
+      toOperation(item, -(item.quantite || 0)),
+    );
     return true;
-  } catch {
-    return false;
-  }
+  }).catch(() => false);
+}
+
+/**
+ * Commence un partage. Le stock de ce téléphone est, au choix : ajouté au
+ * partage ou mis de côté jusqu'à la fin.
+ */
+export async function startSharedStock(
+  token: string,
+  stockName: string,
+  localStock: "add" | "set_aside",
+): Promise<void> {
+  await withStockLock(async () => {
+    const stock = await getStock();
+    const added = localStock === "add" ? stock : [];
+    await saveStock(added, {
+      token,
+      stockName,
+      status: "active",
+      memberId: null,
+      members: [],
+      base: [],
+      version: 0,
+      pending: added.filter((item) => item.quantite > 0).map((item) => toOperation(item, item.quantite, Date.parse(item.dateAjout) || undefined)),
+      personalStock: localStock === "set_aside" && stock.length > 0 ? stock : undefined,
+    });
+  });
+}
+
+/** Applique la réponse du serveur ; null si le partage a changé entre-temps. */
+export async function applySharedStockSync(
+  token: string,
+  response: SyncResponse,
+): Promise<{ state: SharedStockState; stockChanged: boolean; rejected: RejectedOperation[] } | null> {
+  return withStockLock(async () => {
+    const shared = await getSharedStock();
+    if (shared?.token !== token) return null;
+    const stock = await getStock();
+    const merged = mergeSyncResponse(shared, response, stock);
+    await saveStock(merged.stock, merged.state);
+    return {
+      state: merged.state,
+      stockChanged: JSON.stringify(merged.stock) !== JSON.stringify(stock),
+      rejected: merged.rejected,
+    };
+  });
+}
+
+/** Fin du partage : le téléphone garde sa copie, ou retrouve son stock mis de côté. */
+export async function endSharedStock(token: string): Promise<"copy_kept" | "personal_restored" | null> {
+  return withStockLock(async () => {
+    const shared = await getSharedStock();
+    if (shared?.token !== token) return null;
+    if (shared.personalStock) await saveStock(shared.personalStock);
+    await AsyncStorage.removeItem(STORAGE_KEYS.SHARED_STOCK);
+    return shared.personalStock ? "personal_restored" : "copy_kept";
+  });
 }
 
 // Check if product is in stock

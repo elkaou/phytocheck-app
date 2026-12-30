@@ -9,7 +9,8 @@ import type { DeadlineNotificationSettings } from "@/lib/deadline-notifications"
 import { loadNotificationSettings } from "@/lib/deadline-notifications-service";
 import { loadFarmCultures } from "@/lib/farm-cultures";
 import { useIAPContext } from "@/lib/iap-context";
-import { describeFarmCultures, describeNotifications, describeSubscription } from "@/lib/settings-summary";
+import { describeFarmCultures, describeNotifications, describeSharedStock, describeSubscription } from "@/lib/settings-summary";
+import { useSharedStock } from "@/lib/shared-stock-context";
 
 type RowProps = {
   icon: ComponentProps<typeof MaterialIcons>["name"];
@@ -49,6 +50,7 @@ export default function SettingsScreen() {
   const { isPremium: appIsPremium } = useApp();
   const { isPremium: iapIsPremium, subscriptionType } = useIAPContext();
   const isPremium = appIsPremium || iapIsPremium;
+  const { shared } = useSharedStock();
   const [cultures, setCultures] = useState<string[]>([]);
   const [notifications, setNotifications] = useState<DeadlineNotificationSettings | null>(null);
 
@@ -82,7 +84,7 @@ export default function SettingsScreen() {
             <View style={styles.rowContent}>
               <Text style={styles.rowTitle}>Passer à Premium</Text>
               <Text style={[styles.rowSubtitle, styles.upgradeSubtitle]}>
-                Recherches illimitées, photo, ajout multiple, notifications
+                Recherches illimitées, photo, notifications, stock partagé
               </Text>
             </View>
             <MaterialIcons name="chevron-right" size={24} color="#92400E" />
@@ -92,6 +94,12 @@ export default function SettingsScreen() {
         <Text style={styles.sectionTitle}>Mon exploitation</Text>
         <View style={styles.card}>
           <SettingsRow first icon="eco" title="Cultures" subtitle={describeFarmCultures(cultures)} href="/farm-cultures" />
+          <SettingsRow
+            icon="group"
+            title="Stock partagé"
+            subtitle={describeSharedStock(shared, isPremium)}
+            href="/shared-stock"
+          />
         </View>
 
         <Text style={styles.sectionTitle}>Alertes</Text>

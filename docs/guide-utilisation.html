@@ -270,6 +270,15 @@ hr { border:0; border-top:1px solid var(--border); margin:32px 0 16px; }
 <p>Les exports PDF et Excel sont réservés aux abonnés Premium. Ils permettent de conserver ou partager un état de l’inventaire indépendamment du téléphone.</p>
 <p>Les deux exports sont classés par ordre alphabétique et reprennent <strong>exactement la liste affichée</strong> : une recherche saisie et les filtres actifs sont donc pris en compte. Pour exporter tout le stock, réinitialisez d’abord les filtres et effacez la recherche.</p>
 <p>L’export PDF comporte le logo PhytoCheck, la quantité, le titulaire et le statut. Si le produit ne correspond à aucune culture enregistrée sur l’exploitation, l’alerte <strong>« Culture non déclarée sur l’exploitation »</strong> est ajoutée dans la colonne Statut. L’export Excel contient les informations principales de l’inventaire sans colonne « Date d’ajout ».</p>
+<h3 id="stock-partage">Partager le stock à plusieurs</h3>
+<p>Le stock partagé permet à cinq personnes au maximum, responsable compris, de gérer le même stock, chacune sur son téléphone. Seul le responsable a besoin d’un abonnement Premium.</p>
+<ol>
+<li>Le responsable ouvre <strong>Réglages</strong>, puis <strong>Stock partagé</strong>, indique son prénom et le nom de l’exploitation, et touche <strong>Créer le stock partagé</strong>. Le stock de son téléphone est repris.</li>
+<li>Il touche <strong>Inviter une personne</strong> : un QR code et un code court s’affichent. Chaque invitation sert une seule fois et expire après 24 heures.</li>
+<li>La personne invitée ouvre le même écran, indique son prénom, puis scanne le QR code ou saisit le code. Si elle a déjà un stock, elle choisit de le mettre de côté ou de l’ajouter à celui de l’équipe.</li>
+</ol>
+<p>Les modifications sont transmises automatiquement lorsque l’application est ouverte. Celles faites sans réseau sont envoyées dès le retour de la connexion : si deux personnes retirent chacune 2 L, le stock baisse bien de 4 L. Une personne invitée garde les limites de la version gratuite pour les autres fonctions, mais la limite de 50 produits ne s’applique pas au stock partagé.</p>
+<p>Si l’abonnement du responsable prend fin, le partage est mis en pause sans rien effacer. Lorsque le responsable touche <strong>Arrêter le partage</strong>, les données sont supprimées du serveur et chaque téléphone garde sa copie, ou retrouve le stock mis de côté.</p>
 <h2 id="12-alertes-reglementaires">12. Alertes réglementaires du stock</h2>
 <p>À l’ouverture de l’onglet Stock, l’application compare les produits enregistrés avec les données réglementaires disponibles.</p>
 <p>Une alerte peut signaler :</p>
@@ -320,6 +329,11 @@ hr { border:0; border-top:1px solid var(--border); margin:32px 0 16px; }
 <td>Illimité</td>
 </tr>
 <tr>
+<td>Stock partagé, jusqu’à 5 personnes</td>
+<td>Sur invitation</td>
+<td>Création et gestion</td>
+</tr>
+<tr>
 <td>Exports PDF et Excel</td>
 <td>Visible mais bloqué</td>
 <td>Disponible</td>
@@ -363,7 +377,7 @@ hr { border:0; border-top:1px solid var(--border); margin:32px 0 16px; }
 <h3 id="hors-connexion">L’application fonctionne-t-elle sans internet ?</h3>
 <p>Oui pour les données déjà présentes sur l’appareil et pour le stock local. Une connexion est nécessaire pour l’analyse d’image, la récupération de nouvelles données et certaines opérations en ligne.</p>
 <h3 id="stock-nouveau-telephone">Le stock est-il transféré automatiquement sur un autre téléphone ?</h3>
-<p>Non, le stock est conservé localement sur l’appareil. Les exports Premium peuvent servir de sauvegarde ou de support de transfert.</p>
+<p>Non, sauf si vous utilisez le <a href="#stock-partage">stock partagé</a> : le stock est conservé localement sur l’appareil. Les exports Premium peuvent servir de sauvegarde ou de support de transfert.</p>
 <h3 id="decision-traitement">PhytoCheck suffit-il pour décider d’un traitement ?</h3>
 <p>Non. Vérifiez toujours l’étiquette, les conditions d’emploi et la source officielle applicable avant toute intervention.</p>
 <h2 id="sources-officielles">Sources officielles</h2>

@@ -23,6 +23,7 @@ import {
 } from "@/lib/_core/manus-runtime";
 import { AppProvider, useApp } from "@/lib/app-context";
 import { IAPProvider } from "@/lib/iap-context";
+import { SharedStockProvider } from "@/lib/shared-stock-context";
 import { DataProvider } from "@/lib/data-context";
 import { AppUpdateChecker } from "@/components/app-update-checker";
 import { DeadlineNotificationSync } from "@/components/deadline-notification-sync";
@@ -108,45 +109,51 @@ export default function RootLayout() {
             <AppProvider>
               <DataProvider>
                 <IAPBridge>
-                  <Stack screenOptions={{ headerShown: false }}>
-                    <Stack.Screen
-                      name="(tabs)"
-                      // Lorsqu’une fiche est poussée au-dessus des onglets, le
-                      // Stock doit aussi être gelé au niveau de cette pile.
-                      // Cela évite qu’Android recalcule ses cartes pendant
-                      // l’animation Stock → fiche produit.
-                      options={{ freezeOnBlur: true }}
-                    />
-                    <Stack.Screen
-                      name="product/[amm]"
-                      options={{ presentation: "card" }}
-                    />
-                    <Stack.Screen
-                      name="active-substances"
-                      options={{ presentation: "card" }}
-                    />
-                    <Stack.Screen
-                      name="farm-cultures"
-                      options={{ presentation: "card" }}
-                    />
-                    <Stack.Screen
-                      name="premium"
-                      options={{ presentation: "card" }}
-                    />
-                    <Stack.Screen
-                      name="about"
-                      options={{ presentation: "card" }}
-                    />
-                    <Stack.Screen
-                      name="deadline-notifications"
-                      options={{ presentation: "card" }}
-                    />
-                    <Stack.Screen
-                      name="scan"
-                      options={{ presentation: "modal" }}
-                    />
-                    <Stack.Screen name="oauth/callback" />
-                  </Stack>
+                  <SharedStockProvider>
+                    <Stack screenOptions={{ headerShown: false }}>
+                      <Stack.Screen
+                        name="(tabs)"
+                        // Lorsqu’une fiche est poussée au-dessus des onglets, le
+                        // Stock doit aussi être gelé au niveau de cette pile.
+                        // Cela évite qu’Android recalcule ses cartes pendant
+                        // l’animation Stock → fiche produit.
+                        options={{ freezeOnBlur: true }}
+                      />
+                      <Stack.Screen
+                        name="product/[amm]"
+                        options={{ presentation: "card" }}
+                      />
+                      <Stack.Screen
+                        name="active-substances"
+                        options={{ presentation: "card" }}
+                      />
+                      <Stack.Screen
+                        name="farm-cultures"
+                        options={{ presentation: "card" }}
+                      />
+                      <Stack.Screen
+                        name="premium"
+                        options={{ presentation: "card" }}
+                      />
+                      <Stack.Screen
+                        name="shared-stock"
+                        options={{ presentation: "card" }}
+                      />
+                      <Stack.Screen
+                        name="about"
+                        options={{ presentation: "card" }}
+                      />
+                      <Stack.Screen
+                        name="deadline-notifications"
+                        options={{ presentation: "card" }}
+                      />
+                      <Stack.Screen
+                        name="scan"
+                        options={{ presentation: "modal" }}
+                      />
+                      <Stack.Screen name="oauth/callback" />
+                    </Stack>
+                  </SharedStockProvider>
                   <DeadlineNotificationSync />
                   <StatusBar style="auto" />
                 </IAPBridge>

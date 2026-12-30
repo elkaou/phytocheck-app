@@ -1,5 +1,6 @@
 import type { DeadlineNotificationSettings } from "./deadline-notifications";
 import type { SubscriptionType } from "./iap-service";
+import type { SharedStockState } from "./shared-stock-state";
 
 const MAX_CULTURES_SHOWN = 3;
 
@@ -24,4 +25,14 @@ export function describeSubscription(type: SubscriptionType): string {
   if (type === "monthly") return "Abonnement mensuel";
   if (type === "yearly") return "Abonnement annuel";
   return "Voir mon abonnement";
+}
+
+export function describeSharedStock(
+  shared: Pick<SharedStockState, "stockName" | "members" | "status"> | null,
+  isPremium: boolean,
+): string {
+  if (!shared) return isPremium ? "Travailler à plusieurs sur le même stock" : "Rejoindre, ou créer avec Premium";
+  const count = shared.members.length;
+  const details = shared.status === "paused" ? "en pause" : count > 0 && `${count} personne${count > 1 ? "s" : ""}`;
+  return [shared.stockName, details].filter(Boolean).join(", ") || "Partage en cours";
 }

@@ -59,6 +59,8 @@ import {
   type StockFilters,
 } from "@/lib/stock-filters";
 import { loadFarmCultures } from "@/lib/farm-cultures";
+import { SharedStockBanner } from "@/components/shared-stock-banner";
+import { useSharedStock } from "@/lib/shared-stock-context";
 
 // v2 évite de réappliquer le format d’anciens interrupteurs aux nouveaux
 // boutons de statut indépendants.
@@ -86,6 +88,7 @@ export default function StockScreen() {
     checkStockEmergencyAuthorizations,
     stockLimit,
   } = useApp();
+  const { shared } = useSharedStock();
   const {
     products,
     riskPhrases,
@@ -316,7 +319,7 @@ export default function StockScreen() {
     (item: StockItem) => {
       Alert.alert(
         "Supprimer du stock",
-        `Voulez-vous retirer "${item.nom}" de votre stock ?`,
+        `Voulez-vous retirer "${item.nom}" ${shared ? "du stock partagé" : "de votre stock"} ?`,
         [
           { text: "Annuler", style: "cancel" },
           {
@@ -329,7 +332,7 @@ export default function StockScreen() {
         ],
       );
     },
-    [removeProductFromStock],
+    [removeProductFromStock, shared],
   );
 
   const handleEditQuantity = useCallback((item: StockItem) => {
@@ -1143,7 +1146,7 @@ export default function StockScreen() {
         <View style={styles.headerActions}>
           <View style={styles.counterBadge}>
             <Text style={styles.counterText}>
-              {isPremium
+              {isPremium || shared
                 ? `${stock.length} produit${stock.length > 1 ? "s" : ""} en stock`
                 : `Produits : ${stock.length} / ${FREE_STOCK_LIMIT}`}
             </Text>
@@ -1204,6 +1207,7 @@ export default function StockScreen() {
       </View>
 
       <View style={styles.content}>
+        <SharedStockBanner />
         <View style={styles.exportButtonsRow}>
           <Pressable
             style={({ pressed }) => [

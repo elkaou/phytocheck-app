@@ -1,6 +1,6 @@
 # Politique de confidentialité de PhytoCheck
 
-**Dernière mise à jour : 28 décembre 2026**
+**Dernière mise à jour : 30 décembre 2026**
 
 ## Introduction
 
@@ -20,7 +20,7 @@ Les abonnements Premium sont gérés par Google Play Billing ou par Apple selon 
 
 Les éléments suivants restent sur l'appareil, sauf si l'utilisateur choisit une fonction qui les transmet explicitement :
 
-- la liste des produits ajoutés au stock personnel ;
+- la liste des produits ajoutés au stock personnel, sauf si le stock partagé est utilisé ;
 - les cultures déclarées pour l'exploitation ;
 - les réglages et préférences de l'application ;
 - le cache local des données réglementaires ;
@@ -43,6 +43,12 @@ Lorsque l'utilisateur lance une analyse par photo, la photo est transmise tempor
 
 La caméra et la galerie sont facultatives : la recherche manuelle reste disponible sans ces permissions.
 
+### Stock partagé
+
+Le stock partagé est facultatif. Si l'utilisateur l'utilise, le prénom saisi, le nom donné au stock, les produits, leurs quantités et l'historique des modifications (auteur, date, quantité) sont enregistrés sur le serveur PhytoCheck hébergé par Render et visibles par les membres de l'équipe, à l'exception de l'historique, conservé pour le bon fonctionnement du partage. Une empreinte technique de l'abonnement du responsable est également conservée afin de rattacher le partage à cet abonnement.
+
+Ces données sont conservées tant que le partage existe. Le responsable les supprime du serveur en touchant « Arrêter le partage » ; chaque téléphone garde alors sa copie du stock. Une personne qui quitte l'équipe n'a plus accès au partage ; son prénom reste associé aux modifications qu'elle a faites jusqu'à la suppression du partage.
+
 ### Données réglementaires
 
 Les données E-Phy, les phrases de risque, les usages et les autorisations d'urgence sont des données réglementaires publiques intégrées ou mises à jour dans l'application. Elles ne constituent pas des données personnelles de l'utilisateur.
@@ -52,7 +58,7 @@ Les données E-Phy, les phrases de risque, les usages et les autorisations d'urg
 PhytoCheck traite ces données pour :
 
 1. fournir les recherches d'homologation et les avertissements réglementaires ;
-2. gérer localement le stock et les cultures de l'exploitation ;
+2. gérer le stock et les cultures de l'exploitation, et partager le stock lorsque l'utilisateur le demande ;
 3. synchroniser le compteur de recherches gratuites et l'état Premium ;
 4. analyser les photos d'étiquettes lorsque l'utilisateur le demande ;
 5. assurer la sécurité, la maintenance et le bon fonctionnement technique du service ;
@@ -60,7 +66,7 @@ PhytoCheck traite ces données pour :
 
 ## Transmission et prestataires
 
-Les données techniques nécessaires au compteur et les demandes d'analyse photo sont transmises à l'infrastructure serveur de PhytoCheck hébergée par Render. Render agit comme prestataire technique pour l'hébergement et le traitement des requêtes au nom de PhytoCheck ; ces données ne sont pas vendues ni utilisées par PhytoCheck à des fins publicitaires.
+Les données techniques nécessaires au compteur, les demandes d'analyse photo et les données du stock partagé sont transmises à l'infrastructure serveur de PhytoCheck hébergée par Render. Render agit comme prestataire technique pour l'hébergement et le traitement des requêtes au nom de PhytoCheck ; ces données ne sont pas vendues ni utilisées par PhytoCheck à des fins publicitaires.
 
 Les paiements et la gestion des abonnements sont traités par Google Play ou Apple selon la plateforme. PhytoCheck ne reçoit pas les numéros de carte bancaire. Pour vérifier qu'un abonnement est valide, l'application transmet au serveur PhytoCheck la preuve d'achat remise par Google Play ou Apple ; elle est contrôlée, au besoin auprès de Google, et n'est pas enregistrée dans la base de données.
 

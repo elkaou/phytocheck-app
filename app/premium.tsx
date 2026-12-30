@@ -54,6 +54,7 @@ export default function PremiumScreen() {
     ["Filtres avancés", "—", "Inclus"],
     ["Alertes réglementaires et échéances", "—", "Inclus"],
     ["Notifications avant échéance, délai au choix", "—", "Inclus"],
+    ["Stock partagé, jusqu’à 5 personnes", "Sur invitation", "Inclus"],
     ["Export Excel, CSV ou PDF", "Bloqué", "Inclus"],
   ] as const;
 
