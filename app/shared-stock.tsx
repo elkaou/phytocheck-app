@@ -90,7 +90,7 @@ function StartView() {
     }
     Alert.alert(
       "Votre stock actuel",
-      `Vous avez déjà ${products} sur ce téléphone. Les mettre de côté pendant le partage, ou les ajouter au stock de l’équipe ?`,
+      `Vous avez déjà ${products} sur ce téléphone.\n\nMettre de côté : votre stock reste enregistré sur ce téléphone et revient quand vous quittez l’équipe.\n\nAjouter à l’équipe : vos produits rejoignent le stock partagé.`,
       [
         { text: "Mettre de côté", onPress: () => then("set_aside") },
         { text: "Ajouter à l’équipe", onPress: () => then("add") },
@@ -252,6 +252,7 @@ function TeamView({ shared }: { shared: SharedStockState }) {
   const sync = describeSync(shared, offline);
   const icon = SYNC_ICONS[sync.tone];
   const full = shared.members.length >= MAX_SHARED_STOCK_MEMBERS;
+  const setAside = shared.personalStock?.length ?? 0;
 
   const handleInvite = async () => {
     setBusy("invite");
@@ -275,7 +276,9 @@ function TeamView({ shared }: { shared: SharedStockState }) {
     Alert.alert(
       isOwner ? "Arrêter le partage" : "Quitter l’équipe",
       isOwner
-        ? "Le stock partagé sera supprimé du serveur pour toute l’équipe. Votre téléphone en garde une copie."
+        ? `Le stock partagé sera supprimé du serveur pour toute l’équipe. ${
+            setAside > 0 ? "Votre stock personnel sera de nouveau affiché." : "Votre téléphone en garde une copie."
+          }`
         : shared.personalStock
           ? "Vous n’aurez plus accès à ce stock. Votre stock personnel sera de nouveau affiché."
           : "Vous n’aurez plus accès à ce stock. Votre téléphone en garde une copie.",
@@ -305,6 +308,21 @@ function TeamView({ shared }: { shared: SharedStockState }) {
               : "Le responsable doit ouvrir PhytoCheck avec un abonnement Premium actif."}{" "}
             Rien n’est effacé : vos modifications restent sur ce téléphone et seront envoyées à la reprise.
           </Text>
+        </View>
+      ) : null}
+
+      {setAside > 0 ? (
+        <View style={styles.setAsideCard}>
+          <MaterialIcons name="inventory-2" size={24} color="#0a7ea5" />
+          <View style={styles.rowContent}>
+            <Text style={styles.rowTitle}>Votre stock personnel est mis de côté</Text>
+            <Text style={styles.rowSubtitle}>
+              {setAside > 1 ? `Vos ${setAside} produits restent enregistrés` : "Votre produit reste enregistré"} sur ce
+              téléphone. {setAside > 1 ? "Ils reviendront" : "Il reviendra"} quand{" "}
+              {isOwner ? "vous arrêterez le partage" : "vous quitterez l’équipe"}. Ne désinstallez pas l’application
+              avant.
+            </Text>
+          </View>
         </View>
       ) : null}
 
@@ -443,6 +461,14 @@ const styles = StyleSheet.create({
   buttonDisabled: { opacity: 0.45 },
   buttonText: { fontSize: 17, fontWeight: "600", textAlign: "center", flexShrink: 1 },
   listCard: { backgroundColor: "#FFFFFF", borderRadius: 16, marginBottom: 20 },
+  setAsideCard: {
+    flexDirection: "row",
+    gap: 14,
+    backgroundColor: "#E6F4F9",
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 20,
+  },
   row: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 64, paddingHorizontal: 16, paddingVertical: 10 },
   rowSeparator: { borderTopWidth: 1, borderTopColor: "#E8ECEE" },
   rowContent: { flex: 1 },
