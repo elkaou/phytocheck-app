@@ -100,6 +100,7 @@ export default function SettingsScreen() {
             subtitle={describeSharedStock(shared, isPremium)}
             href="/shared-stock"
           />
+          <SettingsRow icon="file-upload" title="Importer un stock" subtitle="Fichier CSV ou Excel" href="/import-stock" />
         </View>
 
         <Text style={styles.sectionTitle}>Alertes</Text>

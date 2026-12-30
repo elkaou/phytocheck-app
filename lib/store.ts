@@ -7,6 +7,7 @@ import {
   type RejectedOperation,
   type SharedStockState,
 } from "./shared-stock-state";
+import type { ImportPlanLine } from "./stock-import";
 import type { StockOperation, SyncResponse } from "@/shared/shared-stock";
 
 const STORAGE_KEYS = {
@@ -87,9 +88,29 @@ async function saveStock(stock: StockItem[], shared?: SharedStockState | null): 
 async function saveLocalChange(
   stock: StockItem[],
   shared: SharedStockState | null,
-  operation: StockOperation,
+  ...operations: StockOperation[]
 ): Promise<void> {
-  await saveStock(stock, shared && { ...shared, pending: [...shared.pending, operation] });
+  await saveStock(stock, shared && { ...shared, pending: [...shared.pending, ...operations] });
+}
+
+function createStockItem(
+  product: ClassifiedProduct,
+  quantity: number,
+  unite: "L" | "Kg",
+  secondaryName?: string,
+): StockItem {
+  return {
+    amm: product.amm,
+    nom: product.nom,
+    secondaryName: secondaryName,
+    classification: product.classification,
+    dateAjout: new Date().toISOString(),
+    titulaire: product.titulaire,
+    fonctions: product.fonctions,
+    etat: product.etat,
+    quantite: quantity,
+    unite: unite,
+  };
 }
 
 // Add to stock (or increment quantity if already present)
@@ -127,19 +148,7 @@ export async function addToStock(
       return "limit" as const;
     }
 
-    const item: StockItem = {
-      amm: product.amm,
-      nom: product.nom,
-      secondaryName: secondaryName,
-      classification: product.classification,
-      dateAjout: new Date().toISOString(),
-      titulaire: product.titulaire,
-      fonctions: product.fonctions,
-      etat: product.etat,
-      quantite: quantity,
-      unite: unite,
-    };
-
+    const item = createStockItem(product, quantity, unite, secondaryName);
     stock.push(item);
     await saveLocalChange(stock, shared, toOperation(item, quantity));
     return "added" as const;
@@ -169,6 +178,31 @@ export async function updateStockQuantity(
     );
     return true;
   }).catch(() => false);
+}
+
+/**
+ * Enregistre un import en une seule fois. Renvoie false, sans rien modifier, si
+ * le stock a changé depuis l'aperçu validé par l'utilisateur.
+ */
+export async function importIntoStock(lines: readonly ImportPlanLine[]): Promise<boolean> {
+  return withStockLock(async () => {
+    const stock = await getStock();
+    const operations: StockOperation[] = [];
+    for (const line of lines) {
+      const item = stock.find((candidate) => candidate.amm === line.product.amm);
+      if ((item ? item.quantite || 0 : null) !== line.current || (item && item.unite !== line.unit)) return false;
+      if (item) {
+        item.quantite = line.result;
+        operations.push(toOperation(item, line.result - (line.current ?? 0)));
+      } else {
+        const added = createStockItem(line.product, line.result, line.unit, line.secondaryName);
+        stock.push(added);
+        operations.push(toOperation(added, line.result));
+      }
+    }
+    await saveLocalChange(stock, await getSharedStock(), ...operations.filter(({ delta }) => delta !== 0));
+    return true;
+  });
 }
 
 /**

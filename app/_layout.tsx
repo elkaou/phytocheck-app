@@ -140,6 +140,10 @@ export default function RootLayout() {
                         options={{ presentation: "card" }}
                       />
                       <Stack.Screen
+                        name="import-stock"
+                        options={{ presentation: "card" }}
+                      />
+                      <Stack.Screen
                         name="about"
                         options={{ presentation: "card" }}
                       />
