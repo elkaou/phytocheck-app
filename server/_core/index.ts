@@ -7,6 +7,7 @@ import { registerOAuthRoutes } from "./oauth";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { ensureDeviceSchema } from "../db";
+import { ensureSharedStockSchema } from "../shared-stock-schema";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise((resolve) => {
@@ -79,6 +80,7 @@ async function startServer() {
   server.listen(port, () => {
     console.log(`[api] server listening on port ${port}`);
     void ensureDeviceSchema();
+    void ensureSharedStockSchema();
   });
 }
 
