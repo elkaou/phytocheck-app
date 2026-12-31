@@ -12,7 +12,7 @@ html { scroll-behavior:smooth; }
 body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif; line-height:1.65; color:var(--text); background:#eef5f7; }
 .page { max-width:1080px; margin:0 auto; padding:24px 18px 56px; }
 .hero { background:linear-gradient(135deg,var(--blue),var(--blue-dark)); color:white; border-radius:18px; padding:36px clamp(22px,5vw,58px); margin-bottom:24px; box-shadow:0 10px 28px rgba(7,91,120,.22); }
-.hero h1 { margin:0 0 8px; font-size:clamp(2rem,5vw,3.2rem); line-height:1.1; }
+.hero h1 { color:white; margin:0 0 8px; font-size:clamp(2rem,5vw,3.2rem); line-height:1.1; }
 .hero p { margin:0; max-width:760px; opacity:.94; font-size:1.08rem; }
 .content { background:white; border-radius:18px; padding:clamp(22px,5vw,56px); box-shadow:0 5px 20px rgba(24,59,72,.08); }
 nav.phytocheck-guide__toc { background:var(--surface); border:1px solid var(--border); border-left:5px solid var(--blue); border-radius:12px; padding:18px 22px; margin-bottom:34px; }
@@ -47,27 +47,28 @@ hr { border:0; border-top:1px solid var(--border); margin:32px 0 16px; }
 <nav class="phytocheck-guide__toc" aria-labelledby="sommaire">
 <h2 id="sommaire">Sommaire</h2>
 <ol>
-<li><a href="#1-telecharger-lapplication">1. Télécharger l’application</a></li>
-<li><a href="#2-comprendre-lecran-daccueil">2. Comprendre l’écran d’accueil</a></li>
-<li><a href="#3-rechercher-par-nom-ou-amm">3. Rechercher par nom ou numéro AMM</a></li>
-<li><a href="#4-rechercher-par-matiere-active">4. Rechercher par matière active</a></li>
-<li><a href="#5-rechercher-par-culture">5. Rechercher par culture</a></li>
-<li><a href="#6-lire-la-fiche-produit">6. Lire la fiche produit</a></li>
-<li><a href="#7-logos-reglementaires">7. Logos réglementaires Abeille et Serre</a></li>
-<li><a href="#8-scanner-une-etiquette">8. Scanner une étiquette</a></li>
-<li><a href="#9-ajout-multiple">9. Ajouter plusieurs produits par photo</a></li>
-<li><a href="#10-autorisations-120-jours">10. Comprendre les autorisations Article 53</a></li>
-<li><a href="#11-gerer-le-stock">11. Gérer le stock</a></li>
-<li><a href="#12-alertes-reglementaires">12. Alertes réglementaires du stock</a></li>
-<li><a href="#13-premium">13. PhytoCheck Premium</a></li>
-<li><a href="#14-mettre-les-donnees-a-jour">14. Mettre les données à jour</a></li>
-<li><a href="#15-documents-legaux">15. Conditions d’utilisation et confidentialité</a></li>
-<li><a href="#16-questions-frequentes">16. Questions fréquentes</a></li>
+<li><a href="#1-telecharger-lapplication">Télécharger l’application</a></li>
+<li><a href="#2-comprendre-lecran-daccueil">Comprendre l’écran d’accueil</a></li>
+<li><a href="#3-rechercher-par-nom-ou-amm">Rechercher par nom ou numéro AMM</a></li>
+<li><a href="#4-rechercher-par-matiere-active">Rechercher par matière active</a></li>
+<li><a href="#5-rechercher-par-culture">Rechercher par culture</a></li>
+<li><a href="#6-lire-la-fiche-produit">Lire la fiche produit</a></li>
+<li><a href="#7-logos-reglementaires">Logos réglementaires Abeille et Serre</a></li>
+<li><a href="#8-scanner-une-etiquette">Scanner une étiquette</a></li>
+<li><a href="#9-ajout-multiple">Ajouter plusieurs produits par photo</a></li>
+<li><a href="#10-autorisations-120-jours">Comprendre les autorisations Article 53</a></li>
+<li><a href="#11-gerer-le-stock">Gérer le stock</a> et le <a href="#stock-partage">partager à plusieurs</a></li>
+<li><a href="#12-alertes-reglementaires">Alertes réglementaires du stock</a></li>
+<li><a href="#13-premium">PhytoCheck Premium</a></li>
+<li><a href="#14-mettre-les-donnees-a-jour">Mettre les données à jour</a></li>
+<li><a href="#15-documents-legaux">Conditions d’utilisation et confidentialité</a></li>
+<li><a href="#16-questions-frequentes">Questions fréquentes</a></li>
 <li><a href="#sources-officielles">Sources officielles</a></li>
 </ol>
 </nav>
 <h1 id="guide-dutilisation-de-phytocheck">Guide d’utilisation de PhytoCheck</h1>
 <p><strong>PhytoCheck</strong> est une application mobile d’information et d’aide à la décision pour les produits phytopharmaceutiques en France. L’offre gratuite reste utilisable sans durée limite et permet notamment la recherche manuelle par nom ou numéro AMM, avec 50 recherches par mois, ainsi que la gestion d’un stock jusqu’à 50 produits. L’offre Premium ajoute la recherche par matière active ou par culture, la reconnaissance photo, l’ajout multiple et les fonctions avancées.</p>
+<p><strong>Nouveau dans la version 1.6.0 :</strong> le <a href="#stock-partage">stock partagé</a>, qui permet à cinq personnes au maximum de gérer le même stock, et l’onglet <a href="#onglet-reglages">Réglages</a>, qui regroupe vos cultures, le stock partagé, les notifications, l’abonnement et les informations de l’application.</p>
 <p>L’application utilise deux sources réglementaires publiques :</p>
 <ul>
 <li>le catalogue <strong>E‑Phy de l’Anses</strong> pour les produits, les usages, les statuts et les informations de danger ;</li>
@@ -75,7 +76,7 @@ hr { border:0; border-top:1px solid var(--border); margin:32px 0 16px; }
 </ul>
 <p>PhytoCheck ne remplace pas l’étiquette, la décision officielle, les conditions d’emploi ni le conseil d’un professionnel qualifié. Vérifiez toujours les informations avant toute utilisation.</p>
 <h2 id="1-telecharger-lapplication">1. Télécharger l’application</h2>
-<p>PhytoCheck est disponible sur Android et iPhone. Les recherches, la consultation des fiches et la gestion du stock local ne nécessitent pas la création d’un compte.</p>
+<p>PhytoCheck est disponible sur Android et iPhone. Les recherches, la consultation des fiches et la gestion du stock, y compris partagé, ne nécessitent pas la création d’un compte.</p>
 <table>
 <thead>
 <tr>
@@ -94,7 +95,7 @@ hr { border:0; border-top:1px solid var(--border); margin:32px 0 16px; }
 </tr>
 </tbody>
 </table>
-<p>Une base de données est embarquée dans l’application. Les informations déjà téléchargées restent donc consultables hors connexion. Une connexion internet est notamment nécessaire pour l’analyse d’images et le téléchargement des mises à jour.</p>
+<p>Une base de données est embarquée dans l’application. Les informations déjà téléchargées restent donc consultables hors connexion. Une connexion internet est notamment nécessaire pour l’analyse d’images, la synchronisation du stock partagé et le téléchargement des mises à jour.</p>
 <h2 id="2-comprendre-lecran-daccueil">2. Comprendre l’écran d’accueil</h2>
 <p>L’accueil propose les principales actions :</p>
 <table>
@@ -119,11 +120,39 @@ hr { border:0; border-top:1px solid var(--border); margin:32px 0 16px; }
 </tr>
 <tr>
 <td><strong>Gestion du stock</strong></td>
-<td>Consulter, modifier, contrôler, filtrer et exporter l’inventaire.</td>
+<td>Consulter et modifier l’inventaire. Les filtres et les exports sont Premium.</td>
 </tr>
 </tbody>
 </table>
 <p>L’onglet <strong>Recherche</strong> regroupe les quatre modes de recherche : produit ou AMM, matière active, culture et photo. Lorsque vous revenez dans cet onglet, le champ de recherche est réinitialisé afin de commencer rapidement une nouvelle recherche.</p>
+<p>L’application comporte quatre onglets : <strong>Accueil</strong>, <strong>Recherche</strong>, <strong>Stock</strong> et <strong>Réglages</strong>.</p>
+<h3 id="onglet-reglages">L’onglet Réglages</h3>
+<table>
+<thead>
+<tr>
+<th>Rubrique</th>
+<th>Contenu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Mon exploitation</strong></td>
+<td>Cultures pratiquées et stock partagé.</td>
+</tr>
+<tr>
+<td><strong>Alertes</strong></td>
+<td>Notifications d’échéance <em>(Premium)</em>.</td>
+</tr>
+<tr>
+<td><strong>Abonnement</strong></td>
+<td>Découverte de Premium ou consultation de votre abonnement.</td>
+</tr>
+<tr>
+<td><strong>Informations</strong></td>
+<td>À propos, mise à jour des données, politique de confidentialité et conditions d’utilisation.</td>
+</tr>
+</tbody>
+</table>
 <h2 id="3-rechercher-par-nom-ou-amm">3. Rechercher par nom ou numéro AMM</h2>
 <p>Dans l’onglet <strong>Recherche</strong>, sélectionnez la recherche par produit. Saisissez tout ou partie du nom commercial, un nom secondaire ou le numéro AMM.</p>
 <p>La recherche accepte les premières lettres et ne dépend pas des majuscules, minuscules ou accents. Les résultats homologués sont affichés par défaut. Le bouton <strong>Homologués</strong> permet d’élargir l’affichage pour consulter aussi les produits retirés ou non homologués dans les données disponibles.</p>
@@ -191,7 +220,7 @@ hr { border:0; border-top:1px solid var(--border); margin:32px 0 16px; }
 <li>les mentions de danger, classifications et phrases de risque ;</li>
 <li>les conditions et usages autorisés disponibles.</li>
 </ul>
-<p>La zone <strong>Substances actives</strong> est interactive. Touchez-la pour rechercher les autres produits homologués possédant exactement les mêmes matières actives.</p>
+<p>La zone <strong>Substances actives</strong> est interactive. Touchez-la pour rechercher les autres produits homologués possédant exactement les mêmes matières actives. Cette recherche est réservée aux abonnés Premium ; la consultation de la fiche reste gratuite.</p>
 <p>Dans les usages affichés, les logos <strong>Abeille</strong> et <strong>Serre</strong> attirent l’attention sur certaines conditions particulières. Reportez-vous à la <a href="#7-logos-reglementaires">légende des logos réglementaires</a> et lisez toujours la condition complète correspondant à la culture et à la cible.</p>
 <p>Le bouton d’ajout au stock ouvre une saisie de quantité. L’unité est déterminée automatiquement selon le produit : <strong>L</strong> pour les formulations liquides et <strong>Kg</strong> pour les poudres, granulés et formulations solides. L’utilisateur n’a donc pas à choisir l’unité manuellement.</p>
 <p>Si le produit est déjà enregistré, un cadre vert <strong>« En stock »</strong> apparaît au bas de la fiche. Touchez ce cadre pour modifier directement la quantité réelle restante.</p>
@@ -239,7 +268,7 @@ hr { border:0; border-top:1px solid var(--border); margin:32px 0 16px; }
 <li>leur date de validité et leurs conditions doivent être vérifiées dans la décision officielle.</li>
 </ul>
 <h2 id="11-gerer-le-stock">11. Gérer le stock</h2>
-<p>L’onglet <strong>Stock</strong> permet de conserver un inventaire local des produits présents dans votre local phytosanitaire. L’affichage et l’ouverture des fiches ont été optimisés pour rester réactifs, y compris sur Android.</p>
+<p>L’onglet <strong>Stock</strong> permet de conserver l’inventaire des produits présents dans votre local phytosanitaire. Il est enregistré sur votre téléphone et peut être <a href="#stock-partage">partagé avec votre équipe</a>. L’affichage et l’ouverture des fiches ont été optimisés pour rester réactifs, y compris sur Android.</p>
 <h3 id="ajouter-au-stock">Ajouter un produit</h3>
 <p>Depuis une fiche produit, appuyez sur <strong>Ajouter au stock</strong>. Vous pouvez aussi utiliser <strong>Ajout multiple</strong> pour plusieurs bidons ou la loupe de l’onglet Stock pour retrouver un produit déjà enregistré.</p>
 <h3 id="modifier-la-quantite">Modifier la quantité</h3>
@@ -248,15 +277,14 @@ hr { border:0; border-top:1px solid var(--border); margin:32px 0 16px; }
 <h3 id="cultures-de-lexploitation">Cultures de l’exploitation</h3>
 <p>Avant d’utiliser le filtre culturel, indiquez les cultures réellement pratiquées sur l’exploitation :</p>
 <ol>
-<li>Dans l’onglet <strong>Stock</strong>, ouvrez <strong>Filtrer</strong>, puis <strong>Cultures de l’exploitation</strong> ;</li>
-<li>ou, dans l’onglet <strong>Réglages</strong>, ouvrez <strong>Cultures</strong> ;</li>
+<li>ouvrez l’onglet <strong>Réglages</strong>, puis <strong>Cultures</strong> ;</li>
 <li>saisissez les premières lettres d’une culture et choisissez une proposition ;</li>
 <li>répétez l’opération pour ajouter les autres cultures pratiquées.</li>
 </ol>
 <p>Chaque ajout ou suppression est enregistré automatiquement. Sur Android comme sur iPhone, la liste de suggestions reste accessible pendant la saisie. Tant qu’aucune culture n’est enregistrée, aucun filtre culturel n’est appliqué au stock.</p>
 <p>Les <strong>adjuvants</strong> ne sont pas des cultures : ils ne sont donc pas proposés dans cette liste. Lorsqu’un adjuvant comporte une condition d’emploi liée à une culture, par exemple les grandes cultures, celle-ci est prise en compte pour les alertes et filtres concernés.</p>
 <h3 id="filtrer-le-stock">Filtrer le stock</h3>
-<p>Le bouton <strong>Filtrer</strong> ouvre un panneau compact organisé en trois rubriques. Plusieurs choix d’une même rubrique se cumulent. Les critères de rubriques différentes se combinent également : par exemple, vous pouvez afficher seulement les herbicides de blé homologués non CMR et non toxiques.</p>
+<p>Les filtres sont réservés aux abonnés Premium. Le bouton <strong>Filtrer</strong> ouvre un panneau compact organisé en trois rubriques. Plusieurs choix d’une même rubrique se cumulent. Les critères de rubriques différentes se combinent également : par exemple, vous pouvez afficher seulement les herbicides de blé homologués non CMR et non toxiques.</p>
 <ol>
 <li><strong>Fonction du produit</strong> : Herbicide, Fongicide, Insecticide, Acaricide, Molluscicide, Régulateur de croissance ou <strong>Autre</strong>. Les nématicides, rodenticides et fonctions non listées sont regroupés dans « Autre ».</li>
 <li><strong>Cultures</strong> : sélectionnez aucune, certaines ou toutes les cultures enregistrées sur l’exploitation. Sans sélection, le filtre ne tient pas compte des cultures.</li>
@@ -277,7 +305,8 @@ hr { border:0; border-top:1px solid var(--border); margin:32px 0 16px; }
 <li>Il touche <strong>Inviter une personne</strong> : un QR code et un code court s’affichent. Chaque invitation sert une seule fois et expire après 24 heures.</li>
 <li>La personne invitée ouvre le même écran, indique son prénom, puis scanne le QR code ou saisit le code. Si elle a déjà un stock, elle choisit de le mettre de côté ou de l’ajouter à celui de l’équipe.</li>
 </ol>
-<p>Les modifications sont transmises automatiquement lorsque l’application est ouverte. Celles faites sans réseau sont envoyées dès le retour de la connexion : si deux personnes retirent chacune 2 L, le stock baisse bien de 4 L. Une personne invitée garde les limites de la version gratuite pour les autres fonctions, mais la limite de 50 produits ne s’applique pas au stock partagé.</p>
+<p>Les modifications sont transmises automatiquement lorsque l’application est ouverte. L’onglet Stock affiche le nom de l’exploitation et l’état de la synchronisation. Les modifications faites sans réseau sont envoyées dès le retour de la connexion : si deux personnes retirent chacune 2 L, le stock baisse bien de 4 L. Une personne invitée garde les limites de la version gratuite pour les autres fonctions, mais la limite de 50 produits ne s’applique pas au stock partagé.</p>
+<p>Le responsable peut retirer une personne à tout moment, et une personne invitée peut toucher <strong>Quitter l’équipe</strong>. Si elle avait mis son propre stock de côté, il est alors de nouveau affiché.</p>
 <p>Si l’abonnement du responsable prend fin, le partage est mis en pause sans rien effacer. Lorsque le responsable touche <strong>Arrêter le partage</strong>, les données sont supprimées du serveur et chaque téléphone garde sa copie, ou retrouve le stock mis de côté.</p>
 <h3 id="importer-un-stock">Importer un stock</h3>
 <p>Vous pouvez reprendre un inventaire exporté depuis PhytoCheck ou un autre logiciel, par exemple Smag, au format <strong>CSV</strong> ou <strong>Excel</strong>. Le fichier doit contenir les colonnes Nom, Quantité et Unité ; le numéro AMM est vivement conseillé.</p>
@@ -289,7 +318,7 @@ hr { border:0; border-top:1px solid var(--border); margin:32px 0 16px; }
 </ol>
 <p>Les produits de votre stock absents du fichier ne sont pas modifiés. Le fichier est lu sur votre téléphone. La limite de 50 produits de la version gratuite s’applique aussi à l’import. Dans un stock partagé, l’import est réservé aux abonnés Premium.</p>
 <h2 id="12-alertes-reglementaires">12. Alertes réglementaires du stock</h2>
-<p>À l’ouverture de l’onglet Stock, l’application compare les produits enregistrés avec les données réglementaires disponibles.</p>
+<p>À l’ouverture de l’onglet Stock, l’application compare les produits enregistrés avec les données réglementaires disponibles. Les alertes affichées à l’ouverture sont réservées aux abonnés Premium.</p>
 <p>Une alerte peut signaler :</p>
 <ul>
 <li>un nouveau retrait ou un changement de date de retrait ;</li>
@@ -384,9 +413,13 @@ hr { border:0; border-top:1px solid var(--border); margin:32px 0 16px; }
 <h3 id="logos-reglementaires-faq">Que signifient les logos Abeille et Serre ?</h3>
 <p>Abeille signale une restriction liée aux abeilles ou aux pollinisateurs et peut être touché pour afficher une explication. Serre indique qu’un usage est limité à un abri fermé ; maintenez l’icône appuyée environ 450 ms pour afficher l’info-bulle correspondante. Dans les deux cas, vérifiez la condition complète sur l’étiquette et dans la source officielle.</p>
 <h3 id="hors-connexion">L’application fonctionne-t-elle sans internet ?</h3>
-<p>Oui pour les données déjà présentes sur l’appareil et pour le stock local. Une connexion est nécessaire pour l’analyse d’image, la récupération de nouvelles données et certaines opérations en ligne.</p>
+<p>Oui pour les données déjà présentes sur l’appareil et pour le stock local. Une connexion est nécessaire pour l’analyse d’image, la récupération de nouvelles données et certaines opérations en ligne. Dans un stock partagé, vous pouvez continuer à saisir sans réseau : vos modifications partent au retour de la connexion.</p>
 <h3 id="stock-nouveau-telephone">Le stock est-il transféré automatiquement sur un autre téléphone ?</h3>
 <p>Non, sauf si vous utilisez le <a href="#stock-partage">stock partagé</a> : le stock est conservé localement sur l’appareil. Les exports Premium peuvent servir de sauvegarde ou de support de transfert.</p>
+<h3 id="invites-premium">Les personnes invitées doivent-elles être abonnées ?</h3>
+<p>Non. Pour le stock partagé, seul le responsable a besoin d’un abonnement Premium. Les personnes invitées consultent et modifient le stock gratuitement. Les autres fonctions Premium, comme le scan, l’ajout multiple ou les exports, ne sont pas incluses pour elles.</p>
+<h3 id="stock-disparu">J’ai rejoint une équipe et je ne vois plus mes produits. Sont-ils perdus ?</h3>
+<p>Non, si vous avez choisi <strong>Mettre de côté</strong> en rejoignant l’équipe. Votre stock personnel reste sur votre téléphone et réapparaît lorsque vous quittez l’équipe.</p>
 <h3 id="decision-traitement">PhytoCheck suffit-il pour décider d’un traitement ?</h3>
 <p>Non. Vérifiez toujours l’étiquette, les conditions d’emploi et la source officielle applicable avant toute intervention.</p>
 <h2 id="sources-officielles">Sources officielles</h2>
@@ -396,8 +429,8 @@ hr { border:0; border-top:1px solid var(--border); margin:32px 0 16px; }
 <li><a href="https://phytocheck.com/">Site officiel de PhytoCheck</a></li>
 </ul>
 <hr>
-<p><em>Guide d’utilisation PhytoCheck — dernière mise à jour : 7 décembre 2026 — fonctionnalités de la version 1.4.0 et des versions ultérieures.</em></p>
-<div class="phyto-footer"> </div>
+<p><em>Guide d’utilisation PhytoCheck — dernière mise à jour : 31 décembre 2026 — fonctionnalités de la version 1.6.0 et des versions ultérieures.</em></p>
+<div class="phyto-footer"> </div>
 </main>
 </div>
 </body>
